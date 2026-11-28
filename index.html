@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
   <title>ระบบเงินสดย่อย</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23e8a317'/%3E%3Ccircle cx='32' cy='32' r='21' fill='%23fff3c4' stroke='%238a5a00' stroke-width='4'/%3E%3Ctext x='32' y='43' font-size='30' font-family='Tahoma' font-weight='bold' text-anchor='middle' fill='%238a5a00'%3E%E0%B8%BF%3C/text%3E%3C/svg%3E">
 <style>
@@ -421,6 +422,7 @@
     <form id="login-form" class="login-box" autocomplete="off">
       <div class="login-icon">฿</div>
       <h2>ระบบเงินสดย่อย</h2>
+      <div class="fg"><label>ผู้ใช้</label><select id="login-user"></select></div>
       <div class="fg"><label>รหัสผ่าน</label><input type="password" id="login-pw" autocomplete="current-password" required></div>
       <div id="login-msg" class="alert err hidden"></div>
       <button type="submit" class="btn pri" style="width:100%;margin-top:6px">เข้าสู่ระบบ</button>
@@ -574,9 +576,22 @@
         <div class="fg"><label>วงเงินสูงสุดต่อครั้ง (บาท) — เว้นว่าง = ไม่จำกัด</label><input type="number" name="maxPerTxn" step="0.01" min="0" inputmode="decimal"></div>
         <div class="fg"><label>หมวดค่าใช้จ่าย (บรรทัดละ 1 หมวด) *</label><textarea name="categories" rows="6" required></textarea></div>
         <div class="fg full"><label>ระเบียบการใช้เงินสดย่อย (แสดงในโหมดง่าย)</label><textarea name="pettyPolicy" rows="5" maxlength="2000"></textarea></div>
-        <div class="fg"><label>รหัสผ่าน</label><div class="muted small">เปลี่ยนรหัสผ่านได้ที่ไฟล์ Google Sheet → เมนู "ระบบเงินสดย่อย" (เฉพาะเจ้าของไฟล์)</div></div>
+        <div class="fg"></div>
         <div class="fg full btns"><button type="submit" class="btn pri">บันทึกการตั้งค่า</button></div>
       </form>
+      <div class="panel" style="max-width:760px">
+        <h4>เปลี่ยนรหัสผ่าน (ของผู้ใช้ที่ล็อกอินอยู่)</h4>
+        <div class="filters">
+          <div class="fg"><label>รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)</label><input type="password" id="pw-new" autocomplete="new-password"></div>
+          <div class="fg"><label>พิมพ์ซ้ำอีกครั้ง</label><input type="password" id="pw-new2" autocomplete="new-password"></div>
+          <div class="fg btns"><button type="button" class="btn pri" id="btn-pw">เปลี่ยนรหัสผ่าน</button></div>
+        </div>
+      </div>
+      <div class="panel" style="max-width:760px">
+        <h4>สำรองข้อมูล</h4>
+        <div class="muted small" style="margin-bottom:6px">ดาวน์โหลดข้อมูลทั้งหมด (ทุกตาราง + ประวัติ) เป็นไฟล์ Excel — แนะนำให้กดเก็บไว้ทุกสิ้นเดือน</div>
+        <button type="button" class="btn pri" id="btn-backup">⬇ สำรองข้อมูลทั้งหมด (Excel)</button>
+      </div>
       <div class="panel" style="max-width:760px">
         <h4>การพิมพ์ใบสำคัญจ่าย (ฟอร์มเดียวกับระบบจ่ายเช็ค · A5 แนวนอน)</h4>
         <div class="filters">
@@ -609,8 +624,485 @@
   'use strict';
 
   // ★★★ ใส่ URL ของ Apps Script (ลงท้าย /exec) ที่ได้ตอน Deploy ตรงนี้ ★★★
-  var API_URL = 'https://script.google.com/macros/s/AKfycbyWYVxxcL6f-kkeghQy-Sy64v5GQVLh_s1RTZ96CiuDjF2sTfvkDPLwtWLSDZprOsHxJw/exec';
-  var TOKEN_KEY = 'vpack_pettycash_token';
+  // ===== ตั้งค่าการเชื่อมต่อ Supabase =====
+  var SB_URL = 'https://zbfjdxyfhfcdskfnzvqk.supabase.co';
+  var SB_KEY = 'sb_publishable_tWosSQpkv_NUNmsVyl7IKQ_MHmCdV36';
+  // บัญชีผู้ใช้ (สร้างใน Supabase → Authentication → Users ให้ตรงกับอีเมลนี้)
+  var USERS = [
+    { label: 'ผู้ดูแลเงินสดย่อย', email: 'cashier@vpack-pettycash.local' },
+    { label: 'ผู้ดูแลระบบ', email: 'admin@vpack-pettycash.local' }
+  ];
+  var LAST_USER_KEY = 'vpack_pettycash_lastuser';
+
+  // ================================================================
+  // แกนคำนวณยอดเงิน/รายงาน (ชุดเดียวกับฝั่งเซิร์ฟเวอร์เดิม — ทำงานในเบราว์เซอร์)
+  // ================================================================
+  var CORE = (function () {
+    var DATA = {}, CURRENT_USER_ = '';
+    function userError_(msg) { var e = new Error(msg); e.userFacing = true; return e; }
+    function api_(fn) { return fn(CURRENT_USER_); }
+    function readTable_(name) { return (DATA[name] || []).map(function (r) { return Object.assign({}, r); }); }
+    function bkk(fmt) {
+      var p = {}; new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+        .formatToParts(new Date()).forEach(function (x) { p[x.type] = x.value; });
+      var d = p.year + '-' + p.month + '-' + p.day;
+      return fmt ? d + ' ' + (p.hour === '24' ? '00' : p.hour) + ':' + p.minute + ':' + p.second : d;
+    }
+    function today_() { return bkk(false); }
+    function now_() { return bkk(true); }
+    const TZ = 'Asia/Bangkok';
+    const APP_VERSION = '3.0';
+    const MAX_AMOUNT = 10000000; // กันพิมพ์ตัวเลขผิดหลัก
+    const STATUS = Object.freeze({
+      PENDING: 'รอจ่ายเงิน',
+      PAID: 'จ่ายเงินแล้ว — รอซื้อหรือรอส่งบิล',
+      BILLED: 'ส่งบิลแล้ว — รอตรวจ',
+      CLOSED: 'ปิดรายการแล้ว',
+      CANCELLED: 'ยกเลิก'
+    });
+    const OPEN_ADVANCE_STATUSES = [STATUS.PAID, STATUS.BILLED]; // เงินทดรองที่ยังไม่ปิด
+    const TYPE_ADVANCE = 'ทดรองจ่าย';
+    const TYPE_REIMB = 'สำรองจ่าย (เบิกคืน)';
+    const DOC_STATUSES = ['ครบแล้ว', 'ขาดใบเสร็จ', 'รอลงนาม', 'อื่น ๆ'];
+    const DOC_COMPLETE = 'ครบแล้ว';
+    const ROUND_OPEN = 'เปิดอยู่';
+    const ROUND_CLOSED = 'ปิดแล้ว';
+    // ช่องทางเงิน: เงินสดในลิ้นชัก / เงินในบัญชีของผู้ดูแล (โอน)
+    const CH_CASH = 'เงินสด';
+    const CH_BANK = 'โอน';
+    // แหล่งที่มาของเงินที่เข้ากองกลาง
+    const SRC_COMPANY = 'เบิกจากบริษัท';
+    const SRC_CUSTOMER = 'ลูกค้าชำระเงินสด';
+    const SRC_OTHER = 'อื่น ๆ';
+    const TOPUP_SOURCES = [SRC_COMPANY, SRC_CUSTOMER, SRC_OTHER];
+
+    function s_(v) { return v === undefined || v === null ? '' : String(v).trim(); }
+
+    function round2_(n) { const x = Number(n) || 0; return Math.round((x + (x >= 0 ? 1 : -1) * Number.EPSILON) * 100) / 100; }
+
+    function num_(v) { const n = Number(v); return isFinite(n) ? n : 0; }
+
+    function splitList_(s) { return String(s || '').split(/[,\n]/).map(function (x) { return x.trim(); }).filter(Boolean); }
+
+    function fmtMoneyS_(n) {
+      const x = round2_(n);
+      const parts = Math.abs(x).toFixed(2).split('.');
+      return (x < 0 ? '-' : '') + parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + parts[1];
+    }
+
+    function thDateS_(s) {
+      const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+      return m ? m[3] + '/' + m[2] + '/' + (Number(m[1]) + 543) : '-';
+    }
+
+    function date_(v, label) {
+      const s = s_(v);
+      if (!s) throw userError_('กรุณาระบุ' + label);
+      const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) throw userError_(label + 'ไม่ถูกต้อง');
+      const y = +m[1], mo = +m[2], d = +m[3];
+      const dt = new Date(y, mo - 1, d);
+      if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d || y < 2000 || y > 2100) {
+        throw userError_(label + 'ไม่ถูกต้อง');
+      }
+      return s;
+    }
+
+    function txnTotalPaid_(t) { return round2_(num_(t.PaidAmount) + num_(t.ExtraPaid)); }
+
+    function txnOutstanding_(t) {
+      return OPEN_ADVANCE_STATUSES.indexOf(t.Status) >= 0 ? round2_(txnTotalPaid_(t) - num_(t.ChangeReturned)) : 0;
+    }
+
+    function isReimb_(t) { return t.TxnType === TYPE_REIMB; }
+
+    function isDocIncomplete_(t) {
+      if (isReimb_(t) && t.Status === STATUS.PENDING) return t.DocStatus !== DOC_COMPLETE;
+      return (t.Status === STATUS.BILLED || t.Status === STATUS.CLOSED) && t.DocStatus !== DOC_COMPLETE;
+    }
+
+    function isReimbPending_(t) { return isReimb_(t) && t.Status === STATUS.PENDING; }
+
+    function ch_(v) { const x = s_(v); return (x === CH_BANK || x === 'bank') ? CH_BANK : CH_CASH; }
+
+    function payCh_(t) { return ch_(t.PayChannel); }
+
+    function settleCh_(t) { return s_(t.SettleChannel) ? ch_(t.SettleChannel) : payCh_(t); }
+
+    function chLabel_(c) { return c === CH_BANK ? 'เงินในบัญชี (โอน)' : 'เงินสดในลิ้นชัก'; }
+
+    function txnView_(t) {
+      const o = {};
+      Object.keys(t).forEach(function (k) { if (k !== '_row') o[k] = t[k]; });
+      o.TotalPaid = t.PaidAmount === '' ? '' : txnTotalPaid_(t);
+      o.Outstanding = txnOutstanding_(t);
+      return o;
+    }
+
+    function roundView_(r) {
+      if (!r) return null;
+      const o = {};
+      Object.keys(r).forEach(function (k) { if (k !== '_row') o[k] = r[k]; });
+      return o;
+    }
+
+    function plain_(r) { return roundView_(r); }
+
+    function getOpenRound_(rounds) {
+      return rounds.filter(function (r) { return r.Status === ROUND_OPEN; })[0] || null;
+    }
+
+    function getCategories_(m) { return splitList_((m || getSettingsMap_()).categories); }
+
+    function publicSettings_(m) {
+      return {
+        companyName: m.companyName || '',
+        custodianName: m.custodianName || '',
+        custodianEmail: m.custodianEmail || '',
+        targetFloat: m.targetFloat || '',
+        categories: getCategories_(m),
+        maxPerTxn: m.maxPerTxn === undefined ? '' : m.maxPerTxn,
+        pettyPolicy: String(m.pettyPolicy || '').replace(/\\n/g, '\n')
+      };
+    }
+
+    function readAll_() {
+      return {
+        rounds: readTable_('Rounds'),
+        txns: readTable_('Transactions'),
+        topups: readTable_('Topups'),
+        counts: readTable_('CashCounts')
+      };
+    }
+
+    function getSettingsMap_() {
+      const m = {};
+      readTable_('Settings').forEach(function (r) { m[r.Key] = String(r.Value || '').trim(); });
+      return m;
+    }
+
+    function cashAt_(round, txns, topups, cutoff, inclusive, channel) {
+      const ok = function (d) { return !!d && (cutoff == null || (inclusive ? d <= cutoff : d < cutoff)); };
+      const inCh = function (c) { return !channel || c === channel; };
+      let c = 0;
+      if (inCh(CH_CASH)) c += num_(round.OpeningBalance);
+      if (inCh(CH_BANK)) c += num_(round.OpeningBank);
+      topups.forEach(function (t) { if (t.RoundId === round.RoundId && ok(t.TopupDate) && inCh(ch_(t.Channel))) c += num_(t.Amount); });
+      txns.forEach(function (x) {
+        if (x.RoundId !== round.RoundId) return;
+        if (x.PaidAmount !== '' && ok(x.PaidDate) && inCh(payCh_(x))) c -= num_(x.PaidAmount);
+        if (ok(x.ReceivedDate) && inCh(settleCh_(x))) { c -= num_(x.ExtraPaid); c += num_(x.ChangeReturned); }
+      });
+      return round2_(c);
+    }
+
+    function latestCount_(counts, roundId, maxDate) {
+      const list = counts.filter(function (c) {
+        return c.RoundId === roundId && (!maxDate || c.CountDate <= maxDate);
+      }).sort(function (a, b) {
+        const ka = a.CountDate + a.CreatedAt, kb = b.CountDate + b.CreatedAt;
+        return ka < kb ? 1 : ka > kb ? -1 : 0;
+      });
+      return list[0] || null;
+    }
+
+    function roundSummary_(round, all) {
+      const txns = all.txns.filter(function (t) { return t.RoundId === round.RoundId; });
+      const topups = all.topups.filter(function (t) { return t.RoundId === round.RoundId; });
+      const s = {
+        opening: num_(round.OpeningBalance), topups: 0, paidOut: 0, extraPaid: 0, changeIn: 0,
+        actualSpent: 0, openAdvanceAmount: 0,
+        reimbPendingAmount: 0,
+        cnt: { pending: 0, paid: 0, billed: 0, closed: 0, cancelled: 0, docIncomplete: 0, openAdvance: 0, reimbPending: 0 }
+      };
+      s.openingBank = num_(round.OpeningBank);
+      s.topupsCash = 0; s.topupsBank = 0; s.topupsBySource = {};
+      topups.forEach(function (t) {
+        s.topups += num_(t.Amount);
+        if (ch_(t.Channel) === CH_BANK) s.topupsBank += num_(t.Amount); else s.topupsCash += num_(t.Amount);
+        const src = s_(t.Source) || SRC_COMPANY;
+        s.topupsBySource[src] = round2_((s.topupsBySource[src] || 0) + num_(t.Amount));
+      });
+      txns.forEach(function (t) {
+        if (t.PaidAmount !== '') s.paidOut += num_(t.PaidAmount);
+        s.extraPaid += num_(t.ExtraPaid);
+        s.changeIn += num_(t.ChangeReturned);
+        if (t.Status !== STATUS.CANCELLED && t.ActualAmount !== '') s.actualSpent += num_(t.ActualAmount);
+        if (OPEN_ADVANCE_STATUSES.indexOf(t.Status) >= 0) { s.openAdvanceAmount += txnOutstanding_(t); s.cnt.openAdvance++; }
+        if (isReimbPending_(t)) { s.cnt.reimbPending++; s.reimbPendingAmount += num_(t.RequestedAmount); }
+        else if (t.Status === STATUS.PENDING) s.cnt.pending++;
+        else if (t.Status === STATUS.PAID) s.cnt.paid++;
+        else if (t.Status === STATUS.BILLED) s.cnt.billed++;
+        else if (t.Status === STATUS.CLOSED) s.cnt.closed++;
+        else if (t.Status === STATUS.CANCELLED) s.cnt.cancelled++;
+        if (isDocIncomplete_(t)) s.cnt.docIncomplete++;
+      });
+      ['topups', 'topupsCash', 'topupsBank', 'paidOut', 'extraPaid', 'changeIn', 'actualSpent', 'openAdvanceAmount', 'reimbPendingAmount'].forEach(function (k) { s[k] = round2_(s[k]); });
+      // systemCash = เงินกองกลางทั้งหมด (เงินสด + เงินในบัญชี)
+      s.drawerCash = cashAt_(round, txns, topups, null, true, CH_CASH);
+      s.bankBalance = cashAt_(round, txns, topups, null, true, CH_BANK);
+      s.systemCash = round2_(s.drawerCash + s.bankBalance);
+      const c = latestCount_(all.counts, round.RoundId);
+      s.lastCount = c ? { CountDate: c.CountDate, CountedAmount: c.CountedAmount, SystemBalance: c.SystemBalance,
+        Difference: c.Difference, Note: c.Note, CreatedAt: c.CreatedAt } : null;
+      return s;
+    }
+
+    function warnings_(s, target) {
+      const w = [];
+      if (s.cnt.paid > 0) w.push({ level: 'warn', text: 'มี ' + s.cnt.paid + ' รายการที่จ่ายเงินแล้วแต่ยังไม่มีบิล' });
+      if (s.cnt.openAdvance > 0) w.push({ level: 'warn', text: 'มีเงินทดรองค้างเคลียร์ ' + s.cnt.openAdvance + ' รายการ รวม ' + fmtMoneyS_(s.openAdvanceAmount) + ' บาท' });
+      if (s.lastCount && num_(s.lastCount.Difference) !== 0) {
+        w.push({ level: 'warn', text: 'ยอดเงินสดที่นับจริงล่าสุด (' + thDateS_(s.lastCount.CountDate) + ') ไม่ตรงกับยอดตามระบบ ต่าง ' + fmtMoneyS_(s.lastCount.Difference) + ' บาท' });
+      }
+      if (s.cnt.reimbPending > 0) w.push({ level: 'warn', text: 'ยังไม่ได้คืนเงินพนักงานที่สำรองจ่าย ' + s.cnt.reimbPending + ' รายการ รวม ' + fmtMoneyS_(s.reimbPendingAmount) + ' บาท' });
+      if (s.cnt.docIncomplete > 0) w.push({ level: 'warn', text: 'เอกสารประกอบยังไม่ครบ ' + s.cnt.docIncomplete + ' รายการ' });
+      if (!s.lastCount) w.push({ level: 'info', text: 'ยังไม่ได้บันทึกการนับเงินสดจริงในรอบนี้' });
+      if (!(target > 0)) w.push({ level: 'info', text: 'ยังไม่ได้ตั้งวงเงินสดย่อยเป้าหมาย (หน้า ตั้งค่า)' });
+      return w;
+    }
+
+    function roundsList_(rounds) {
+      return rounds.slice().sort(function (a, b) { return a.RoundId < b.RoundId ? 1 : -1; }).map(roundView_);
+    }
+
+    function dashboard_(all, m) {
+      const target = num_(m.targetFloat);
+      const round = getOpenRound_(all.rounds);
+      if (!round) {
+        const closed = all.rounds.filter(function (r) { return r.Status === ROUND_CLOSED; })
+          .sort(function (a, b) { return a.RoundId < b.RoundId ? 1 : -1; })[0] || null;
+        return { round: null, lastClosed: roundView_(closed), target: target };
+      }
+      const s = roundSummary_(round, all);
+      const openItems = all.txns.filter(function (t) {
+        return t.RoundId === round.RoundId && (OPEN_ADVANCE_STATUSES.indexOf(t.Status) >= 0 || t.Status === STATUS.PENDING);
+      }).sort(function (a, b) { return a.TxnId < b.TxnId ? -1 : 1; }).map(txnView_);
+      return { round: roundView_(round), summary: s, target: target, warnings: warnings_(s, target), openItems: openItems };
+    }
+
+    function getInitialData() {
+      return api_(function (user) {
+        const m = getSettingsMap_();
+        const all = readAll_();
+        const req = {};
+        all.txns.forEach(function (t) { const n = t.Requester.trim(); if (n) req[n] = true; });
+        return {
+          user: user,
+          version: APP_VERSION,
+          today: today_(),
+          settings: publicSettings_(m),
+          statuses: STATUS,
+          channels: { cash: CH_CASH, bank: CH_BANK },
+          topupSources: TOPUP_SOURCES,
+          docStatuses: DOC_STATUSES,
+          rounds: roundsList_(all.rounds),
+          dashboard: dashboard_(all, m),
+          requesters: Object.keys(req).sort()
+        };
+      });
+    }
+
+    function listTransactions(f) {
+      return api_(function () {
+        f = f || {};
+        const q = function (k) { return s_(f[k]).toLowerCase(); };
+        let rows = readTable_('Transactions').filter(function (t) {
+          if (f.roundId && t.RoundId !== s_(f.roundId)) return false;
+          if (f.from && t.RequestDate < s_(f.from)) return false;
+          if (f.to && t.RequestDate > s_(f.to)) return false;
+          if (q('requester') && t.Requester.toLowerCase().indexOf(q('requester')) < 0) return false;
+          if (f.category && t.Category.trim() !== s_(f.category)) return false;
+          if (f.status) {
+            if (f.status === '__OPEN__') { if (OPEN_ADVANCE_STATUSES.indexOf(t.Status) < 0) return false; }
+            else if (t.Status !== s_(f.status)) return false;
+          }
+          if (f.docStatus) {
+            if (f.docStatus === '__INCOMPLETE__') { if (!isDocIncomplete_(t)) return false; }
+            else if (f.docStatus === '__NONE__') { if (t.DocStatus) return false; }
+            else if (t.DocStatus.indexOf(s_(f.docStatus)) !== 0) return false;
+          }
+          if (f.txnType === 'reimburse' && !isReimb_(t)) return false;
+          if (f.txnType === 'advance' && isReimb_(t)) return false;
+          if (q('txnId') && t.TxnId.toLowerCase().indexOf(q('txnId')) < 0) return false;
+          if (q('voucherNo') && String(t.VoucherNo).toLowerCase().indexOf(q('voucherNo')) < 0) return false;
+          return true;
+        });
+        rows.sort(function (a, b) { return a.TxnId < b.TxnId ? 1 : -1; });
+        const total = rows.length;
+        return { total: total, rows: rows.slice(0, 500).map(txnView_) };
+      });
+    }
+
+    function getRoundsPage() {
+      return api_(function () {
+        const all = readAll_();
+        const round = getOpenRound_(all.rounds);
+        const res = { openRound: roundView_(round), rounds: roundsList_(all.rounds), today: today_() };
+        const closed = all.rounds.filter(function (r) { return r.Status === ROUND_CLOSED; })
+          .sort(function (a, b) { return a.RoundId < b.RoundId ? 1 : -1; });
+        res.lastClosed = roundView_(closed[0] || null);
+        res.pendingCarry = all.txns.filter(function (t) {
+          return t.Status === STATUS.PENDING && (!round || t.RoundId !== round.RoundId);
+        }).length;
+        if (round) {
+          res.summary = roundSummary_(round, all);
+          res.topups = all.topups.filter(function (t) { return t.RoundId === round.RoundId; }).map(plain_);
+          res.counts = all.counts.filter(function (c) { return c.RoundId === round.RoundId; }).map(plain_);
+          res.openAdvanceIds = all.txns.filter(function (t) {
+            return t.RoundId === round.RoundId && OPEN_ADVANCE_STATUSES.indexOf(t.Status) >= 0;
+          }).map(function (t) { return t.TxnId; });
+        }
+        return res;
+      });
+    }
+
+    function getRoundDetail(roundId) {
+      return api_(function () {
+        const all = readAll_();
+        const round = all.rounds.filter(function (r) { return r.RoundId === s_(roundId); })[0];
+        if (!round) throw userError_('ไม่พบรอบ ' + s_(roundId));
+        return {
+          round: roundView_(round),
+          summary: roundSummary_(round, all),
+          topups: all.topups.filter(function (t) { return t.RoundId === round.RoundId; }).map(plain_),
+          counts: all.counts.filter(function (c) { return c.RoundId === round.RoundId; }).map(plain_),
+          txns: all.txns.filter(function (t) { return t.RoundId === round.RoundId; }).map(txnView_)
+        };
+      });
+    }
+
+    function buildReport_(p, all, m) {
+      p = p || {};
+      const round = all.rounds.filter(function (r) { return r.RoundId === s_(p.roundId); })[0];
+      if (!round) throw userError_('กรุณาเลือกรอบเงินสดย่อย');
+      const roundEnd = round.CloseDate || today_();
+      let from = s_(p.fromDate) ? date_(p.fromDate, 'วันที่เริ่มต้นรายงาน') : round.StartDate;
+      const to = s_(p.toDate) ? date_(p.toDate, 'วันที่สิ้นสุดรายงาน') : roundEnd;
+      if (from < round.StartDate) from = round.StartDate;
+      if (from > to) throw userError_('ช่วงวันที่ไม่ถูกต้อง (วันเริ่มต้องไม่หลังวันสิ้นสุด)');
+
+      const txns = all.txns.filter(function (t) { return t.RoundId === round.RoundId; });
+      const topups = all.topups.filter(function (t) { return t.RoundId === round.RoundId; });
+      const openingCash = from === round.StartDate ? num_(round.OpeningBalance) : cashAt_(round, txns, topups, from, false, CH_CASH);
+      const openingBank = from === round.StartDate ? num_(round.OpeningBank) : cashAt_(round, txns, topups, from, false, CH_BANK);
+      const opening = round2_(openingCash + openingBank);
+      const topupList = topups.filter(function (t) { return t.TopupDate >= from && t.TopupDate <= to; })
+        .sort(function (a, b) { return a.TopupDate < b.TopupDate ? -1 : 1; }).map(plain_);
+      let topupTotal = 0;
+      const topupBySource = {};
+      topupList.forEach(function (t) {
+        topupTotal += num_(t.Amount);
+        t.Channel = ch_(t.Channel); t.Source = s_(t.Source) || SRC_COMPANY;
+        topupBySource[t.Source] = round2_((topupBySource[t.Source] || 0) + num_(t.Amount));
+      });
+
+      const items = txns.filter(function (t) { return t.PaidAmount !== '' && t.PaidDate >= from && t.PaidDate <= to; })
+        .sort(function (a, b) { const ka = a.PaidDate + a.TxnId, kb = b.PaidDate + b.TxnId; return ka < kb ? -1 : 1; })
+        .map(txnView_);
+      const totals = { paid: 0, actual: 0, change: 0 };
+      items.forEach(function (t) {
+        totals.paid += num_(t.TotalPaid);
+        totals.change += num_(t.ChangeReturned);
+        if (t.Status !== STATUS.CANCELLED && t.ActualAmount !== '') totals.actual += num_(t.ActualAmount);
+      });
+      Object.keys(totals).forEach(function (k) { totals[k] = round2_(totals[k]); });
+
+      const drawerCash = cashAt_(round, txns, topups, to, true, CH_CASH);
+      const bankBalance = cashAt_(round, txns, topups, to, true, CH_BANK);
+      const systemCash = round2_(drawerCash + bankBalance);
+      const c = latestCount_(all.counts, round.RoundId, to);
+      const pendingDocs = txns.filter(function (t) { return t.Status === STATUS.PAID || isDocIncomplete_(t); }).map(txnView_);
+      const openAdvances = txns.filter(function (t) { return OPEN_ADVANCE_STATUSES.indexOf(t.Status) >= 0; }).map(txnView_);
+      const reimbPending = txns.filter(isReimbPending_).map(txnView_);
+      let reimbTotal = 0;
+      reimbPending.forEach(function (t) { reimbTotal += num_(t.RequestedAmount); });
+      reimbTotal = round2_(reimbTotal);
+      let openAdvTotal = 0;
+      openAdvances.forEach(function (t) { openAdvTotal += num_(t.Outstanding); });
+      openAdvTotal = round2_(openAdvTotal);
+
+      const target = num_(m.targetFloat);
+      const cashBase = round2_((c ? num_(c.CountedAmount) : drawerCash) + bankBalance);
+      const suggested = target > 0 ? Math.max(0, round2_(target - cashBase + reimbTotal)) : 0;
+
+      let lastEvent = '';
+      txns.forEach(function (t) {
+        [t.PaidDate, t.ReceivedDate].forEach(function (d) { if (d && d <= to && d > lastEvent) lastEvent = d; });
+      });
+      topupList.forEach(function (t) { if (t.TopupDate > lastEvent) lastEvent = t.TopupDate; });
+
+      const warnings = [];
+      if (openAdvances.length) warnings.push('ยังมีเงินทดรองค้างเคลียร์ ' + openAdvances.length + ' รายการ รวม ' + fmtMoneyS_(openAdvTotal) + ' บาท');
+      if (reimbPending.length) warnings.push('ยังไม่ได้คืนเงินพนักงานที่สำรองจ่าย ' + reimbPending.length + ' รายการ รวม ' + fmtMoneyS_(reimbTotal) + ' บาท (รวมอยู่ในยอดแนะนำให้เติมแล้ว)');
+      if (pendingDocs.length) warnings.push('ยังมีรายการที่รอบิลหรือเอกสารไม่ครบ ' + pendingDocs.length + ' รายการ');
+      if (!c) warnings.push('ยังไม่มีการบันทึกยอดเงินสดที่นับได้จริง — ยอดแนะนำคำนวณจากยอดตามระบบแทน');
+      else {
+        if (num_(c.Difference) !== 0) warnings.push('ยอดเงินสดที่นับได้จริงต่างจากยอดตามระบบ ' + fmtMoneyS_(c.Difference) + ' บาท (ณ วันที่นับ)');
+        if (lastEvent && c.CountDate < lastEvent) warnings.push('ยอดนับเงินสดล่าสุด (' + thDateS_(c.CountDate) + ') เก่ากว่ารายการเคลื่อนไหวล่าสุด (' + thDateS_(lastEvent) + ') ควรนับเงินใหม่');
+      }
+      if (!(target > 0)) warnings.push('ยังไม่ได้ตั้งวงเงินสดย่อยเป้าหมาย จึงคำนวณยอดแนะนำให้เติมไม่ได้');
+
+      return {
+        companyName: m.companyName || '', custodianName: m.custodianName || '', custodianEmail: m.custodianEmail || '',
+        round: roundView_(round), from: from, to: to,
+        opening: round2_(opening), openingCash: round2_(openingCash), openingBank: round2_(openingBank),
+        topupList: topupList, topupTotal: round2_(topupTotal), topupBySource: topupBySource,
+        items: items, totals: totals, systemCash: systemCash, drawerCash: drawerCash, bankBalance: bankBalance,
+        count: c ? { CountDate: c.CountDate, CountedAmount: c.CountedAmount, SystemBalance: c.SystemBalance, Difference: c.Difference, Note: c.Note } : null,
+        pendingDocs: pendingDocs, openAdvances: openAdvances, openAdvTotal: openAdvTotal,
+        reimbPending: reimbPending, reimbTotal: reimbTotal,
+        target: target, cashBase: cashBase, cashBaseLabel: (c ? 'เงินสดที่นับได้จริง' : 'เงินสดตามระบบ (ยังไม่มียอดนับจริง)') + ' + เงินในบัญชี',
+        suggested: suggested, warnings: warnings, generatedAt: now_()
+      };
+    }
+
+    function getReportPreview(p) {
+      return api_(function () { return buildReport_(p, readAll_(), getSettingsMap_()); });
+    }
+
+    function listReports() {
+      return api_(function () {
+        return readTable_('Reports').sort(function (a, b) { return a.ReportId < b.ReportId ? 1 : -1; }).slice(0, 200).map(plain_);
+      });
+    }
+
+    function viewReport(reportId) {
+      return api_(function () {
+        const rep = readTable_('Reports').filter(function (r) { return r.ReportId === s_(reportId); })[0];
+        if (!rep) throw userError_('ไม่พบรายงาน ' + s_(reportId));
+        const r = buildReport_({ roundId: rep.RoundId, fromDate: rep.FromDate, toDate: rep.ToDate }, readAll_(), getSettingsMap_());
+        r.reportId = rep.ReportId; r.requestedTopup = rep.RequestedTopup; r.noteToManager = rep.NoteToManager;
+        r.createdAt = rep.CreatedAt; r.savedSuggested = rep.SuggestedTopup; r.recomputed = true;
+        return r;
+      });
+    }
+
+    function getAuditLog(f) {
+      return api_(function () {
+        f = f || {};
+        const q = s_(f.q).toLowerCase();
+        const rows = readTable_('AuditLog').filter(function (r) {
+          const d = String(r.Timestamp).slice(0, 10);
+          if (f.from && d < s_(f.from)) return false;
+          if (f.to && d > s_(f.to)) return false;
+          if (q && (r.Action + ' ' + r.EntityId + ' ' + r.User + ' ' + r.Details).toLowerCase().indexOf(q) < 0) return false;
+          return true;
+        });
+        rows.reverse();
+        return { total: rows.length, rows: rows.slice(0, 500).map(plain_) };
+      });
+    }
+
+    return {
+      setData: function (d, user) { DATA = d; CURRENT_USER_ = user || ''; },
+      getData: function () { return DATA; },
+      read: { getInitialData: getInitialData, listTransactions: listTransactions, getRoundsPage: getRoundsPage, getRoundDetail: getRoundDetail,
+        getReportPreview: getReportPreview, listReports: listReports, viewReport: viewReport, getAuditLog: getAuditLog },
+      buildReport: function (p) { return buildReport_(p, readAll_(), getSettingsMap_()); },
+      today: today_
+    };
+  })();
 
   // ================================================================
   // สถานะของหน้าเว็บ
@@ -653,34 +1145,93 @@
   }
 
   // ================================================================
-  // เรียก Apps Script
+  // เชื่อมต่อฐานข้อมูล
   // ================================================================
   /** ข้อมูลหน้าแรกล่าสุด: ถ้าเพิ่งบันทึก เซิร์ฟเวอร์ส่งมาให้แล้ว ไม่ต้องขอใหม่ */
   function initData() {
     if (S.freshInit) { var d = S.freshInit; S.freshInit = null; return Promise.resolve(d); }
     return call('getInitialData');
   }
-  function getToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
-  function setToken(t) { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
-
-  async function post(body) {
-    var res;
-    try {
-      res = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' });
-    } catch (e) {
-      console.error(e);
-      throw new Error('ติดต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่');
+  var SB = null;
+  function sb() {
+    if (!SB) SB = supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'vpack-pettycash-auth' } });
+    return SB;
+  }
+  var TABLES = { Settings: ['pc_settings', 'Key'], Rounds: ['pc_rounds', 'RoundId'], Transactions: ['pc_txns', 'TxnId'], Topups: ['pc_topups', 'TopupId'],
+    CashCounts: ['pc_counts', 'CountId'], Reports: ['pc_reports', 'ReportId'], AuditLog: ['pc_audit', 'Id'] };
+  var CORE_TABLES = ['Settings', 'Rounds', 'Transactions', 'Topups', 'CashCounts', 'Reports'];
+  var dataAt = 0, dataUser = '';
+  function isAuthErr(e) { var m = String(e && (e.message || e.code) || ''); return /JWT|jwt|401|not authenticated|เข้าสู่ระบบ|PGRST301/.test(m); }
+  function niceErr(e) {
+    var m = String(e && e.message || e || '');
+    if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'ติดต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่';
+    return m || 'เกิดข้อผิดพลาด';
+  }
+  /** ค่าว่างจากฐานข้อมูล (null) → '' ให้เหมือนข้อมูลแบบเดิม */
+  function clean(rows) {
+    return rows.map(function (r) { var o = {}; Object.keys(r).forEach(function (k) { o[k] = r[k] === null ? '' : r[k]; }); return o; });
+  }
+  async function fetchAll(name) {
+    var t = TABLES[name], out = [], from = 0;
+    while (true) {
+      var res = await sb().from(t[0]).select('*').order(t[1]).range(from, from + 999);
+      if (res.error) throw res.error;
+      out = out.concat(res.data);
+      if (res.data.length < 1000) break;
+      from += 1000;
     }
-    var text = await res.text();
-    try { return JSON.parse(text); }
-    catch (e) { console.error(text); throw new Error('เซิร์ฟเวอร์ตอบกลับผิดรูปแบบ — ตรวจว่า API_URL ถูกต้องและ Deploy เป็น "ทุกคน" แล้ว'); }
+    return clean(out);
+  }
+  async function loadData(names, force) {
+    names = names || CORE_TABLES;
+    var D = CORE.getData(), need = names.filter(function (n) { return force || !D[n] || Date.now() - dataAt > 4000; });
+    if (!need.length) return;
+    var res = await Promise.all(need.map(fetchAll));
+    need.forEach(function (n, i) { D[n] = res[i]; });
+    if (need.length >= CORE_TABLES.length - 1) dataAt = Date.now();
+    CORE.setData(D, dataUser);
+  }
+  async function currentUser() {
+    var s = (await sb().auth.getSession()).data.session;
+    if (!s) return null;
+    var e = s.user && s.user.email || '';
+    return e.split('@')[0] || 'user';
   }
 
+  /** ข้อมูลหน้าแรกล่าสุด: ถ้าเพิ่งบันทึก มีข้อมูลใหม่เตรียมไว้แล้ว ไม่ต้องขอใหม่ */
+  function initData() {
+    if (S.freshInit) { var d = S.freshInit; S.freshInit = null; return Promise.resolve(d); }
+    return call('getInitialData');
+  }
+
+  /** เรียกใช้งานระบบ — อ่านข้อมูล: คำนวณในเครื่อง / บันทึก: ส่งไปฐานข้อมูล (ตรวจสอบ + ล็อกฝั่งเซิร์ฟเวอร์) */
   async function call(fn, arg) {
-    var res = await post({ action: fn, token: getToken(), payload: arg === undefined ? null : arg });
-    if (res && res.ok) { if (res.init) S.freshInit = res.init; return res.data; }
-    if (res && res.code === 'AUTH') { setToken(''); showLogin(res.error); }
-    throw new Error((res && res.error) || 'เกิดข้อผิดพลาด');
+    try {
+      var u = await currentUser();
+      if (!u) throw new Error('กรุณาเข้าสู่ระบบ');
+      dataUser = u;
+      if (CORE.read[fn]) {
+        if (fn === 'getAuditLog') await loadData(['AuditLog'], true);
+        await loadData(CORE_TABLES, fn === 'getInitialData');
+        return JSON.parse(JSON.stringify(CORE.read[fn](arg)));
+      }
+      var payload = arg || {}, extra = null;
+      if (fn === 'createReport') {
+        await loadData(CORE_TABLES, true);
+        extra = CORE.buildReport(payload);
+        payload = Object.assign({}, payload, { roundId: extra.round.RoundId, fromDate: extra.from, toDate: extra.to, suggested: extra.suggested });
+      }
+      var res = await sb().rpc('pc_api', { action: fn, payload: payload });
+      if (res.error) throw res.error;
+      var out = res.data;
+      await loadData(CORE_TABLES, true);
+      S.freshInit = JSON.parse(JSON.stringify(CORE.read.getInitialData()));
+      if (extra) { out = Object.assign(extra, out); }
+      return out;
+    } catch (e) {
+      if (isAuthErr(e)) { showLogin('กรุณาเข้าสู่ระบบ'); throw new Error('กรุณาเข้าสู่ระบบใหม่'); }
+      throw new Error(niceErr(e));
+    }
   }
 
   function showLogin(msg) {
@@ -692,7 +1243,12 @@
     setTimeout(function () { $('#login-pw').focus(); }, 50);
   }
 
+  function fillLoginUsers() {
+    var last = ''; try { last = localStorage.getItem(LAST_USER_KEY) || ''; } catch (e) {}
+    $('#login-user').innerHTML = USERS.map(function (u) { return opt(u.email, u.label, u.email === last); }).join('');
+  }
   function bindLogin() {
+    fillLoginUsers();
     $('#login-form').addEventListener('submit', async function (e) {
       e.preventDefault();
       var btn = this.querySelector('button[type="submit"]');
@@ -700,9 +1256,13 @@
       if (!pw) return;
       btn.disabled = true; btn.textContent = 'กำลังตรวจสอบ...';
       try {
-        var res = await post({ action: 'login', password: pw });
-        if (!res.ok) throw new Error(res.error);
-        setToken(res.data.token);
+        var em = $('#login-user').value;
+        var res = await sb().auth.signInWithPassword({ email: em, password: pw });
+        if (res.error) {
+          var m = String(res.error.message || '');
+          throw new Error(/Invalid login/i.test(m) ? 'รหัสผ่านไม่ถูกต้อง' : /rate|too many/i.test(m) ? 'ใส่รหัสผิดหลายครั้ง กรุณารอสักครู่แล้วลองใหม่' : niceErr(res.error));
+        }
+        try { localStorage.setItem(LAST_USER_KEY, em); } catch (e2) {}
         $('#login').classList.add('hidden');
         $('#login-pw').value = '';
         loadInit(true);
@@ -712,8 +1272,9 @@
     });
     $('#btn-logout').addEventListener('click', async function () {
       if (!confirm('ออกจากระบบ?')) return;
-      var t = getToken(); setToken(''); try { localStorage.removeItem(INIT_CACHE_KEY); } catch (e) {}
-      try { await post({ action: 'logout', token: t }); } catch (e) {}
+      try { localStorage.removeItem(INIT_CACHE_KEY); } catch (e) {}
+      try { await sb().auth.signOut(); } catch (e) {}
+      CORE.setData({}, ''); dataAt = 0;
       showLogin('');
     });
   }
@@ -786,8 +1347,11 @@
     bindEasy();
     bindVoucherSettings();
     document.body.classList.toggle('easy-mode', getMode() === 'easy');
-    if (API_URL.indexOf('ใส่รหัส') >= 0) { showLogin('ยังไม่ได้ใส่ API_URL ในไฟล์ index.html'); return; }
-    if (getToken()) {
+    if (!window.supabase) { showLogin('โหลดระบบไม่สำเร็จ — ตรวจอินเทอร์เน็ตแล้วรีเฟรช'); return; }
+    sb().auth.getSession().then(function (r) { startWith(!!(r.data && r.data.session)); }).catch(function () { startWith(false); });
+  }
+  function startWith(hasSession) {
+    if (hasSession) {
       var cached = readInitCache();
       if (cached) {                       // โชว์ข้อมูลล่าสุดที่จำไว้ทันที แล้วโหลดของจริงตามหลัง
         try { applyInit(cached); renderDashboard(cached.dashboard); if (getMode() === 'easy') easyHome(); } catch (e) {}
@@ -812,7 +1376,7 @@
     } finally { setBusy(false); }
   }
 
-  var INIT_CACHE_KEY = 'vpack_pettycash_initcache';
+  var INIT_CACHE_KEY = 'vpack_pettycash_sb_initcache';
   function saveInitCache(d) { try { localStorage.setItem(INIT_CACHE_KEY, JSON.stringify(d)); } catch (e) {} }
   function readInitCache() { try { return JSON.parse(localStorage.getItem(INIT_CACHE_KEY) || 'null'); } catch (e) { return null; } }
   function setStale(on) { var b = $('#stale-badge'); if (b) b.classList.toggle('hidden', !on); }
@@ -863,6 +1427,15 @@
     $('#btn-filter-clear').addEventListener('click', function () {
       var f = $('form[data-form="filter"]'); f.reset(); loadTxns();
     });
+    $('#btn-pw').addEventListener('click', async function () {
+      var a = $('#pw-new').value, b = $('#pw-new2').value, btn = this;
+      if (a.length < 8) { toast('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร', 'err'); return; }
+      if (a !== b) { toast('รหัสผ่านสองช่องไม่ตรงกัน', 'err'); return; }
+      btn.disabled = true;
+      try { var r = await sb().auth.updateUser({ password: a }); if (r.error) throw r.error; toast('เปลี่ยนรหัสผ่านแล้ว'); $('#pw-new').value = ''; $('#pw-new2').value = ''; }
+      catch (e) { toast(niceErr(e), 'err'); } finally { btn.disabled = false; }
+    });
+    $('#btn-backup').addEventListener('click', function () { backupAll(this); });
     $('#btn-print').addEventListener('click', function () { if (S.lastReport) printReport(S.lastReport); else window.print(); });
     $('#btn-print-claim').addEventListener('click', function () { if (S.lastReport) printClaim(S.lastReport); });
     $$('[data-fout]').forEach(function (bt) {
@@ -1756,6 +2329,18 @@
     if (how === 'print') return printDoc(sp.title, sp.html, sp.orient);
     if (how === 'pdf') return exportPdf(sp.title, sp.html, sp.orient);
     if (how === 'png') return exportPng(sp.title, sp.html, sp.orient);
+  }
+  async function backupAll(btn) {
+    var old = btn.textContent; btn.disabled = true; btn.textContent = 'กำลังเตรียมไฟล์...';
+    try {
+      await loadLib(LIB.xlsx, function () { return !!window.XLSX; });
+      var X = window.XLSX, wb = X.utils.book_new();
+      var names = Object.keys(TABLES);
+      var all = await Promise.all(names.map(fetchAll));
+      names.forEach(function (n, i) { X.utils.book_append_sheet(wb, X.utils.json_to_sheet(all[i].length ? all[i] : [{}]), n); });
+      X.writeFile(wb, 'สำรองข้อมูลเงินสดย่อย_' + thDate(S.today).replace(/\//g, '-') + '.xlsx');
+      toast('ดาวน์โหลดไฟล์สำรองข้อมูลแล้ว');
+    } catch (e) { toast(niceErr(e), 'err'); } finally { btn.disabled = false; btn.textContent = old; }
   }
   async function exportXlsx(r) {
     await loadLib(LIB.xlsx, function () { return !!window.XLSX; });

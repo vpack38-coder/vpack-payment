@@ -345,8 +345,23 @@
   .e-ico { width: 58px; height: 58px; font-size: 27px; border-radius: 16px; }
   .e-act-t { font-size: 17.5px; }
   .e-act-s { font-size: 14px; }
-  .e-todo { padding: 11px 16px; }
+  .e-todos { gap: 4px; }
+  .e-todo { padding: 4px 6px 4px 12px; font-size: 14px; line-height: 1.3; border-radius: 12px; min-height: 0; }
+  .e-todo .ebtn-sm { padding: 3px 12px; font-size: 13px; }
+  .e-repset-g { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 12px; align-items: end; }
+  .e-repset-g label { display: flex; flex-direction: column; gap: 3px; font-size: 13.5px; font-weight: bold; color: #5a4a40; }
+  .e-repset-g .e-in { width: 100%; font-size: 14px; padding: 5px 8px; font-weight: normal; }
+  .e-repset-g .e-opt { padding: 5px 10px; font-size: 13.5px; }
+  .e-repset .e-small { margin-top: 6px; }
+  .e-outs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .e-outsel { width: auto; font-size: 13.5px; padding: 3px 6px; }
   .tone-red { --t: #c0392b; --tl: #fbdcd8; --tb: #f1b3ab; --tbg: #fdecea; }
+  .e-orient { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  .e-rep-cards.e-rep-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .e-policy { margin-top: 16px; background: var(--cream); border-radius: 16px; box-shadow: var(--clay-sm); }
+  .e-policy-h { font: inherit; font-size: 15px; width: 100%; text-align: left; background: none; border: 0; padding: 10px 16px; cursor: pointer; color: var(--ink); }
+  .e-policy-b { padding: 0 16px 12px 16px; font-size: 14.5px; line-height: 1.7; color: #5a4a40; }
+  .e-policy-max { margin-top: 8px; background: #fbedcd; color: #7a5410; border-radius: 10px; padding: 6px 12px; }
   .e-pockets { grid-column: 1 / -1; display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
   .e-pocket { background: rgba(255,255,255,.6); border-radius: 12px; padding: 4px 12px; font-size: 15px; color: #7a4a38; }
   .e-pocket b { font-size: 16px; color: #8a3f28; }
@@ -365,7 +380,8 @@
   .e-docprev { background: #fff; border-radius: 16px; box-shadow: var(--clay); padding: 18px 22px; overflow-x: auto; }
   .e-docprev .report { border: 0; padding: 0; max-width: none; }
   @media (max-width: 900px) { .e-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (max-width: 760px) { .e-grid, .e-rep-cards { grid-template-columns: 1fr; } }
+  @media (max-width: 760px) { .e-grid, .e-rep-cards, .e-rep-3 { grid-template-columns: 1fr; } }
+  @media (max-width: 1000px) { .e-repset-g { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media print { .e-wiz, .e-panel, .e-tile, .e-act, .e-cash { box-shadow: none !important; } }
 
   /* ---- ใบสำคัญจ่าย ---- */
@@ -516,6 +532,13 @@
         <div id="rep-confirm"></div>
         <div id="rep-actions" class="hidden" style="margin:8px 0">
           <button type="button" class="btn pri" id="btn-print">พิมพ์ / บันทึกเป็น PDF</button>
+          <button type="button" class="btn" id="btn-print-claim">ใบสรุปการเบิกชดเชย (แนวนอน)</button>
+          <button type="button" class="btn" data-fout="report|pdf">PDF</button>
+          <button type="button" class="btn" data-fout="report|png">รูปภาพ</button>
+          <button type="button" class="btn" data-fout="claim|pdf">PDF ใบสรุป</button>
+          <button type="button" class="btn" data-fout="report|xlsx">Excel</button>
+          <label class="chk" style="display:inline-flex"><input type="checkbox" id="rep-landscape"> พิมพ์รายงานแนวนอน</label>
+          <span class="muted small">(ฟอนต์/ขนาดอักษร ตั้งได้ที่โหมดง่าย → แท็บรายงาน)</span>
           <span class="muted small">ในหน้าต่างพิมพ์ เลือก "บันทึกเป็น PDF" ได้</span>
         </div>
       </div>
@@ -548,7 +571,9 @@
         <div class="fg"><label>อีเมลผู้ดูแล</label><input type="email" name="custodianEmail" maxlength="100"></div>
         <div class="fg"><label>วงเงินสดย่อยเป้าหมาย (บาท)</label><input type="number" name="targetFloat" step="0.01" min="0" inputmode="decimal"></div>
         <div class="fg"></div>
+        <div class="fg"><label>วงเงินสูงสุดต่อครั้ง (บาท) — เว้นว่าง = ไม่จำกัด</label><input type="number" name="maxPerTxn" step="0.01" min="0" inputmode="decimal"></div>
         <div class="fg"><label>หมวดค่าใช้จ่าย (บรรทัดละ 1 หมวด) *</label><textarea name="categories" rows="6" required></textarea></div>
+        <div class="fg full"><label>ระเบียบการใช้เงินสดย่อย (แสดงในโหมดง่าย)</label><textarea name="pettyPolicy" rows="5" maxlength="2000"></textarea></div>
         <div class="fg"><label>รหัสผ่าน</label><div class="muted small">เปลี่ยนรหัสผ่านได้ที่ไฟล์ Google Sheet → เมนู "ระบบเงินสดย่อย" (เฉพาะเจ้าของไฟล์)</div></div>
         <div class="fg full btns"><button type="submit" class="btn pri">บันทึกการตั้งค่า</button></div>
       </form>
@@ -839,6 +864,12 @@
       var f = $('form[data-form="filter"]'); f.reset(); loadTxns();
     });
     $('#btn-print').addEventListener('click', function () { if (S.lastReport) printReport(S.lastReport); else window.print(); });
+    $('#btn-print-claim').addEventListener('click', function () { if (S.lastReport) printClaim(S.lastReport); });
+    $$('[data-fout]').forEach(function (bt) {
+      bt.addEventListener('click', function () { var kh = bt.getAttribute('data-fout').split('|'); if (S.lastReport) runOut(kh[0], kh[1], function () { return Promise.resolve(S.lastReport); }, bt); });
+    });
+    $('#rep-landscape').checked = getOrient() === 'landscape';
+    $('#rep-landscape').addEventListener('change', function () { setOrient(this.checked ? 'landscape' : 'portrait'); });
 
     // ส่งฟอร์มทั้งหมดผ่านตัวจัดการกลาง
     document.addEventListener('submit', function (e) {
@@ -1309,6 +1340,8 @@
       run(btn, async function () {
         if (num(d.requestedAmount) <= 0) throw new Error('จำนวนเงินที่ขอต้องมากกว่า 0');
         if (d.payNow && d.txnType !== 'reimburse' && num(d.paidAmount) <= 0) throw new Error('จำนวนเงินที่จ่ายต้องมากกว่า 0');
+        var mxp = num(S.settings.maxPerTxn);
+        if (mxp && num(d.requestedAmount) > mxp && !confirm('ยอด ' + money(d.requestedAmount) + ' บาท เกินวงเงินต่อครั้ง (' + money(mxp) + ' บาท)\nตามระเบียบควรทำใบตั้งเบิกส่งเจ้านาย — ยืนยันบันทึกในเงินสดย่อย?')) return;
         if (d.txnType === 'reimburse' && d.payNow && !confirm('ยืนยันคืนเงินให้ ' + d.requester + ' ' + money(d.requestedAmount) + ' บาท ?')) return;
         d.clientRequestId = form.dataset.rid;
         var res = await call('createTransaction', d);
@@ -1544,25 +1577,238 @@
   }
 
   var REPORT_PRINT_CSS = '@page{size:A4 portrait;margin:12mm 10mm}*{box-sizing:border-box}body{margin:0;font-family:Tahoma,sans-serif;font-size:11.5px;line-height:1.35;color:#000}' +
-    '.report{border:0;padding:0}.report h1{font-size:18px;text-align:center;margin:0}.report .sub{text-align:center;margin:3px 0 10px}.report h4{font-size:13px;margin:12px 0 4px}' +
+    '.report{border:0;padding:0}.report h1{font-size:1.55em;text-align:center;margin:0}.report .sub{text-align:center;margin:3px 0 10px}.report h4{font-size:1.12em;margin:12px 0 4px}' +
     'table{border-collapse:collapse;width:100%}th,td{border:1px solid #777;padding:3px 6px;vertical-align:top;text-align:left}th{background:#e8e8e8}tfoot td{background:#f2f2f2;font-weight:bold}' +
-    '.sumtbl{width:auto;min-width:60%}.r{text-align:right}.nowrap{white-space:nowrap}.small{font-size:10px}.muted{color:#555}.neg{color:#b00}' +
-    '.request{border:2px solid #000;padding:6px 12px;margin:10px 0;display:inline-block;font-size:14px}.alert{border:1px solid #999;padding:4px 8px;margin:4px 0;background:#fff8e0}' +
+    '.sumtbl{width:auto;min-width:60%}.r{text-align:right}.nowrap{white-space:nowrap}.small{font-size:.87em}.muted{color:#555}.neg{color:#b00}' +
+    '.request{border:2px solid #000;padding:6px 12px;margin:10px 0;display:inline-block;font-size:1.2em}.alert{border:1px solid #999;padding:4px 8px;margin:4px 0;background:#fff8e0}' +
     'tr{page-break-inside:avoid}thead{display:table-header-group}.sign{display:flex;justify-content:space-around;margin-top:40px;text-align:center;page-break-inside:avoid}.sign div{width:42%;line-height:2}' +
     '*{-webkit-print-color-adjust:exact;print-color-adjust:exact}';
   /** พิมพ์เอกสาร A4 ผ่าน iframe แยก — หน้าตาเหมือนกันทั้งโหมดง่ายและโหมดเต็ม */
-  function printDoc(title, html) {
+  var ORIENT_KEY = 'vpack_pettycash_orient';
+  function getOrient() { try { return localStorage.getItem(ORIENT_KEY) === 'landscape' ? 'landscape' : 'portrait'; } catch (e) { return 'portrait'; } }
+  function setOrient(o) { try { localStorage.setItem(ORIENT_KEY, o); } catch (e) {} }
+  // ---- ฟอนต์ / ขนาดอักษรของเอกสาร ----
+  var DOCFONT_KEY = 'vpack_pettycash_docfont';
+  var DOC_FONTS = ['Tahoma', 'TH Sarabun New', 'Angsana New', 'Cordia New', 'Browallia New', 'Leelawadee UI'];
+  function getDocFont() {
+    var d = { family: 'Tahoma', size: 11.5 };
+    try { var x = JSON.parse(localStorage.getItem(DOCFONT_KEY) || '{}'); if (DOC_FONTS.indexOf(x.family) >= 0) d.family = x.family; if (x.size >= 8 && x.size <= 24) d.size = Number(x.size); } catch (e) {}
+    return d;
+  }
+  function setDocFont(f) { try { localStorage.setItem(DOCFONT_KEY, JSON.stringify(f)); } catch (e) {} }
+  function docCss(orient) {
+    var f = getDocFont();
+    return REPORT_PRINT_CSS + CLAIM_CSS + (orient === 'landscape' ? '@page{size:A4 landscape;margin:10mm 10mm}' : '') +
+      'body{font-family:"' + f.family + '",Tahoma,sans-serif;font-size:' + f.size + 'px}';
+  }
+  function docPage(title, html, orient, extraCss) {
+    return '<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>' + docCss(orient) + (extraCss || '') + '</style></head><body>' + html + '</body></html>';
+  }
+  function printDoc(title, html, orient) {
+    orient = orient || getOrient();
     var f = document.getElementById('rPrintFrame');
     if (!f) { f = document.createElement('iframe'); f.id = 'rPrintFrame'; f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f); }
     var d = f.contentDocument;
     d.open();
-    d.write('<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>' + REPORT_PRINT_CSS + '</style></head><body>' + html + '</body></html>');
+    d.write(docPage(title, html, orient));
     d.close();
     setTimeout(function () { f.contentWindow.focus(); f.contentWindow.print(); }, 300);
   }
-  function printReport(r) {
-    var t = (r.requestedTopup !== undefined ? 'รายงานขอเติมเงินสดย่อย' : 'รายงานสรุปเงินสดย่อย') + ' ' + (r.reportId || r.round.RoundId) + ' ' + thDate(r.to).replace(/\//g, '-');
-    printDoc(t, reportHtml(r));
+
+  // ---- ส่งออกไฟล์ (PDF / รูปภาพ / Excel) — โหลดไลบรารีเมื่อใช้ครั้งแรก ----
+  var LIB = {
+    h2c: 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js',
+    jspdf: 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js',
+    xlsx: 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'
+  };
+  var libLoading = {};
+  function loadLib(url, test) {
+    if (test()) return Promise.resolve();
+    if (!libLoading[url]) libLoading[url] = new Promise(function (ok, fail) {
+      var sc = document.createElement('script'); sc.src = url; sc.async = true;
+      sc.onload = function () { ok(); }; sc.onerror = function () { delete libLoading[url]; fail(new Error('โหลดตัวช่วยส่งออกไฟล์ไม่สำเร็จ — ตรวจอินเทอร์เน็ตแล้วลองใหม่')); };
+      document.head.appendChild(sc);
+    });
+    return libLoading[url];
+  }
+  function saveBlob(blob, name) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  }
+  function safeName(s) { return String(s).replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, '_'); }
+  /** วาดเอกสารเป็นภาพ (canvas) ใน iframe ที่ซ่อนไว้ — ความกว้างเท่ากระดาษ A4 */
+  async function renderDocCanvas(title, html, orient, pad) {
+    await loadLib(LIB.h2c, function () { return !!window.html2canvas; });
+    var w = orient === 'landscape' ? 1047 : 718; // พื้นที่พิมพ์ A4 (หักขอบ 10 มม.) ที่ 96 dpi
+    var f = document.createElement('iframe');
+    f.style.cssText = 'position:fixed;left:-30000px;top:0;width:' + (w + pad * 2) + 'px;height:1200px;border:0;background:#fff';
+    document.body.appendChild(f);
+    try {
+      var d = f.contentDocument; d.open(); d.write(docPage(title, html, orient, 'html,body{background:#fff}body{padding:' + pad + 'px}')); d.close();
+      await new Promise(function (r) { setTimeout(r, 250); });
+      if (d.fonts && d.fonts.ready) await d.fonts.ready;
+      f.style.height = (d.documentElement.scrollHeight + 20) + 'px';
+      var scale = 2;
+      var cuts = [];
+      d.querySelectorAll('tr, h1, h4, .sign, .ch-bottom, .alert, .request, .sub, .ch-top').forEach(function (el) {
+        var rc = el.getBoundingClientRect(); cuts.push(Math.round((rc.bottom) * scale));
+      });
+      var canvas = await window.html2canvas(d.body, { scale: scale, backgroundColor: '#ffffff', useCORS: true, windowWidth: w + pad * 2, logging: false });
+      cuts = cuts.filter(function (y) { return y > 0 && y <= canvas.height; }).sort(function (a, b) { return a - b; });
+      return { canvas: canvas, cuts: cuts };
+    } finally { f.remove(); }
+  }
+  async function exportPng(title, html, orient) {
+    var res = await renderDocCanvas(title, html, orient, 24);
+    var blob = await new Promise(function (ok) { res.canvas.toBlob(ok, 'image/png'); });
+    saveBlob(blob, safeName(title) + '.png');
+  }
+  async function exportPdf(title, html, orient) {
+    var res = await renderDocCanvas(title, html, orient, 0);
+    await loadLib(LIB.jspdf, function () { return !!(window.jspdf && window.jspdf.jsPDF); });
+    var land = orient === 'landscape';
+    var pdf = new window.jspdf.jsPDF({ orientation: land ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
+    var pw = land ? 297 : 210, ph = land ? 210 : 297, m = 10;
+    var cw = pw - m * 2, chMm = ph - m * 2;
+    var c = res.canvas, pxPerMm = c.width / cw, pagePx = Math.floor(chMm * pxPerMm);
+    var y = 0, first = true;
+    while (y < c.height - 2) {
+      var end = Math.min(y + pagePx, c.height);
+      if (end < c.height) {
+        var best = 0;
+        res.cuts.forEach(function (cy) { if (cy > y + pagePx * 0.5 && cy <= end) best = cy; });
+        if (best) end = best;
+      }
+      var slice = document.createElement('canvas'); slice.width = c.width; slice.height = end - y;
+      var ctx = slice.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, slice.width, slice.height);
+      ctx.drawImage(c, 0, y, c.width, end - y, 0, 0, c.width, end - y);
+      if (!first) pdf.addPage();
+      pdf.addImage(slice.toDataURL('image/jpeg', 0.92), 'JPEG', m, m, cw, (end - y) / pxPerMm);
+      first = false; y = end;
+    }
+    pdf.save(safeName(title) + '.pdf');
+  }
+  /** ใบสรุปการเบิกชดเชยเงินสดย่อย (แบบฟอร์มมาตรฐาน แนวนอน) */
+  function claimData(r) {
+    var st = S.statuses;
+    var rows = r.items.filter(function (t) { return t.Status !== st.CANCELLED && t.ActualAmount !== '' && t.ActualAmount !== undefined; }).map(function (t) {
+      return { date: t.ReceivedDate || t.PaidDate, no: t.VoucherNo || t.TxnId, who: t.Requester, what: t.Description, cat: String(t.Category || 'อื่น ๆ').trim() || 'อื่น ๆ', amt: num(t.ActualAmount),
+        note: (t.TxnType === 'สำรองจ่าย (เบิกคืน)' ? 'สำรองจ่าย' : (chOf(t.PayChannel) === CH_BANK ? 'โอน' : '')) + (t.DocStatus && t.DocStatus !== 'ครบแล้ว' ? (' ' + t.DocStatus) : '') };
+    });
+    (r.reimbPending || []).forEach(function (t) {
+      rows.push({ date: t.RequestDate, no: t.VoucherNo || t.TxnId, who: t.Requester, what: t.Description, cat: String(t.Category || 'อื่น ๆ').trim() || 'อื่น ๆ', amt: num(t.RequestedAmount), note: 'ยังไม่ได้คืนพนักงาน' });
+    });
+    rows.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    var tot = {}; rows.forEach(function (x) { tot[x.cat] = (tot[x.cat] || 0) + x.amt; });
+    var named = Object.keys(tot).filter(function (c) { return c !== 'อื่น ๆ'; }).sort(function (a, b) { return tot[b] - tot[a]; });
+    var cols = named.slice(0, 5), isCol = {}; cols.forEach(function (c) { isCol[c] = true; });
+    var grand = 0, colSum = {}, otherSum = 0;
+    rows.forEach(function (x) { grand += x.amt; if (isCol[x.cat]) colSum[x.cat] = (colSum[x.cat] || 0) + x.amt; else otherSum += x.amt; });
+    return { rows: rows, cols: cols, isCol: isCol, grand: r2(grand), colSum: colSum, otherSum: r2(otherSum) };
+  }
+  function claimHtml(r) {
+    var cd = claimData(r), rows = cd.rows, cols = cd.cols, isCol = cd.isCol, grand = cd.grand, colSum = cd.colSum, otherSum = cd.otherSum;
+    var body = rows.map(function (x) {
+      var cells = cols.map(function (c) { return c === x.cat ? '<td class="r">' + money(x.amt) + '</td>' : '<td></td>'; }).join('');
+      var other = !isCol[x.cat];
+      return '<tr><td class="nowrap">' + thDate(x.date) + '</td><td class="nowrap">' + esc(x.no) + '</td><td>' + esc(x.who) + ' — ' + esc(x.what) + '</td>' + cells +
+        '<td class="r">' + (other ? money(x.amt) : '') + '</td><td>' + (other ? esc(x.cat) : '') + '</td><td class="small">' + esc(x.note) + '</td></tr>';
+    }).join('');
+    var minRows = Math.max(0, 12 - rows.length), blank = '';
+    for (var i = 0; i < minRows; i++) blank += '<tr class="blank"><td>&nbsp;</td><td></td><td></td>' + cols.map(function () { return '<td></td>'; }).join('') + '<td></td><td></td><td></td></tr>';
+    var claim = r2(grand);
+    var html = '<div class="claim">' +
+      '<div class="ch-top"><div></div><div class="ch-mid"><b>' + esc(r.companyName) + '</b><br><b class="ch-title">ใบสรุปการเบิกชดเชยเงินสดย่อย</b><br>ประจำวันที่ ' + thDate(r.from) + ' ถึง ' + thDate(r.to) + '</div>' +
+      '<div class="ch-right">เลขที่ ' + esc(r.reportId || '..................') + '<br>รอบ ' + esc(r.round.RoundId) + '</div></div>' +
+      '<table class="ctbl"><thead><tr><th rowspan="2" style="width:70px">วันเดือนปี</th><th rowspan="2" style="width:80px">เลขที่ใบเสร็จ/<br>ใบสำคัญ</th><th rowspan="2">จ่ายให้ / รายการ</th>' +
+      cols.map(function (c) { return '<th rowspan="2" style="width:78px">' + esc(c) + '</th>'; }).join('') +
+      '<th colspan="2">ค่าใช้จ่ายอื่น ๆ</th><th rowspan="2" style="width:80px">หมายเหตุ</th></tr><tr><th style="width:74px">จำนวนเงิน</th><th style="width:90px">รายการ</th></tr></thead><tbody>' +
+      (body || '') + blank + '</tbody><tfoot><tr><td colspan="3" class="r">ยอดรวม ' + money(claim) + ' บาท</td>' +
+      cols.map(function (c) { return '<td class="r">' + money(colSum[c] || 0) + '</td>'; }).join('') + '<td class="r">' + money(otherSum) + '</td><td></td><td></td></tr></tfoot></table>' +
+      '<div class="ch-bottom"><table class="ch-sum">' +
+      '<tr><td>ยอดคงเหลือในมือ' + (r.bankBalance ? ' <span class="small">(เงินสด ' + money(r.drawerCash) + ' + ในบัญชี ' + money(r.bankBalance) + ')</span>' : '') + '</td><td class="r">' + money(r.systemCash) + '</td><td>บาท</td></tr>' +
+      '<tr><td>เอกสารที่อยู่ระหว่างการเบิก <span class="small">(เงินทดรองยังไม่เคลียร์)</span></td><td class="r">' + money(r.openAdvTotal) + '</td><td>บาท</td></tr>' +
+      '<tr><td><b>เบิกชดเชยงวดนี้</b>' + (r.reimbTotal ? ' <span class="small">(รวมค้างคืนพนักงาน ' + money(r.reimbTotal) + ')</span>' : '') + '</td><td class="r"><b>' + money(r.requestedTopup !== undefined ? r.requestedTopup : claim) + '</b></td><td>บาท</td></tr>' +
+      '<tr><td>วงเงินสดย่อยที่ถืออยู่</td><td class="r">' + (r.target > 0 ? money(r.target) : '-') + '</td><td>บาท</td></tr></table>' +
+      '<div class="ch-sign"><div>ผู้จัดทำ ...................................<br><span class="small">(' + esc(r.custodianName || '') + ')</span></div><div>ผู้ตรวจสอบ ...................................</div><div>ผู้อนุมัติ ...................................</div></div></div>' +
+      (r.requestedTopup !== undefined && r2(r.requestedTopup) !== claim ? '<div class="small">หมายเหตุ: ยอดรวมรายการ ' + money(claim) + ' บาท / ยอดที่ขอเบิกชดเชยตามรายงาน ' + money(r.requestedTopup) + ' บาท</div>' : '') +
+      '<div class="small muted" style="margin-top:4px">พิมพ์จากระบบเงินสดย่อย เมื่อ ' + thDate(r.generatedAt) + '</div></div>';
+    return html;
+  }
+  var CLAIM_CSS = '.claim{font-size:.95em}.ch-top{display:grid;grid-template-columns:1fr 2fr 1fr;align-items:start;margin-bottom:6px}.ch-mid{text-align:center;line-height:1.5}.ch-title{font-size:1.35em}.ch-right{text-align:right;line-height:1.7}' +
+    '.ctbl th{background:#fff;text-align:center;vertical-align:middle;font-size:.95em}.ctbl td{height:1.8em;font-size:.95em}.ctbl tfoot td{background:#fff}' +
+    '.ch-bottom{display:flex;justify-content:space-between;align-items:flex-end;margin-top:10px;gap:20px}.ch-sum{width:auto;min-width:46%}.ch-sum td{border:0;padding:2px 6px;font-size:1.05em}.ch-sum td.r{border-bottom:1px dotted #000;min-width:110px}' +
+    '.ch-sign{display:flex;flex-direction:column;gap:14px;text-align:left;min-width:42%}';
+  function printClaim(r) {
+    var sp = docSpec('claim', r); printDoc(sp.title, sp.html, sp.orient);
+  }
+  function printReport(r) { var sp = docSpec('report', r); printDoc(sp.title, sp.html, sp.orient); }
+  function docSpec(kind, r) {
+    var tag = ' ' + (r.reportId || r.round.RoundId) + ' ' + thDate(r.from).replace(/\//g, '-') + (r.from !== r.to ? '_ถึง_' + thDate(r.to).replace(/\//g, '-') : '');
+    if (kind === 'claim') return { title: 'ใบสรุปการเบิกชดเชยเงินสดย่อย' + tag, html: claimHtml(r), orient: 'landscape' };
+    return { title: (r.requestedTopup !== undefined ? 'รายงานขอเติมเงินสดย่อย' : 'รายงานสรุปเงินสดย่อย') + tag, html: reportHtml(r), orient: getOrient() };
+  }
+  /** ส่งออกเอกสาร how = print | pdf | png | xlsx */
+  async function outputDoc(kind, r, how) {
+    if (how === 'xlsx') return exportXlsx(r);
+    var sp = docSpec(kind, r);
+    if (how === 'print') return printDoc(sp.title, sp.html, sp.orient);
+    if (how === 'pdf') return exportPdf(sp.title, sp.html, sp.orient);
+    if (how === 'png') return exportPng(sp.title, sp.html, sp.orient);
+  }
+  async function exportXlsx(r) {
+    await loadLib(LIB.xlsx, function () { return !!window.XLSX; });
+    var X = window.XLSX, wb = X.utils.book_new(), st = S.statuses;
+    var MF = '#,##0.00';
+    var add = function (name, aoa, moneyCols, widths) {
+      var ws = X.utils.aoa_to_sheet(aoa);
+      var range = X.utils.decode_range(ws['!ref'] || 'A1');
+      for (var R = range.s.r; R <= range.e.r; R++) for (var C = range.s.c; C <= range.e.c; C++) {
+        var cell = ws[X.utils.encode_cell({ r: R, c: C })];
+        if (cell && cell.t === 'n' && (!moneyCols || moneyCols.indexOf(C) >= 0)) cell.z = MF;
+      }
+      if (widths) ws['!cols'] = widths.map(function (w) { return { wch: w }; });
+      X.utils.book_append_sheet(wb, ws, name);
+    };
+    var n = function (v) { return v === '' || v === undefined || v === null ? '' : r2(num(v)); };
+    var head = [[r.companyName], [r.requestedTopup !== undefined ? 'รายงานขอเติมเงินสดย่อย' : 'รายงานสรุปเงินสดย่อย'],
+      ['รอบ ' + r.round.RoundId + '  ช่วงวันที่ ' + thDate(r.from) + ' – ' + thDate(r.to) + (r.reportId ? '  เลขที่รายงาน ' + r.reportId : '')], []];
+    var c = r.count;
+    var sumRows = [['รายการ', 'บาท'],
+      ['ยอดเงินกองกลางต้นรอบ/ต้นช่วง', n(r.opening)], ['  • เงินสด', n(r.openingCash)], ['  • ในบัญชี', n(r.openingBank)],
+      ['เบิกเงินเข้ากองกลาง', n(r.topupTotal)]];
+    Object.keys(r.topupBySource || {}).forEach(function (k) { sumRows.push(['  • ' + k, n(r.topupBySource[k])]); });
+    sumRows = sumRows.concat([
+      ['เงินจ่ายทดรองรวม', n(r.totals.paid)], ['เงินทอนรับคืนรวม', n(r.totals.change)], ['ยอดใช้จ่ายจริงรวม', n(r.totals.actual)],
+      ['เงินสดในลิ้นชัก ณ ' + thDate(r.to), n(r.drawerCash)], ['เงินในบัญชีผู้ดูแล ณ ' + thDate(r.to), n(r.bankBalance)],
+      ['ยอดเงินกองกลางคงเหลือตามระบบ', n(r.systemCash)],
+      ['เงินสดที่นับได้จริง' + (c ? ' (' + thDate(c.CountDate) + ')' : ''), c ? n(c.CountedAmount) : 'ยังไม่ได้นับ'], ['ส่วนต่าง', c ? n(c.Difference) : ''],
+      ['เงินทดรองที่ยังไม่ปิด', n(r.openAdvTotal)], ['วงเงินสดย่อยเป้าหมาย', r.target > 0 ? n(r.target) : ''],
+      ['เงินที่ต้องคืนพนักงาน', n(r.reimbTotal)], ['ยอดแนะนำให้เติม', n(r.suggested)]]);
+    if (r.requestedTopup !== undefined) sumRows.push(['จำนวนเงินที่ขอเติม', n(r.requestedTopup)], ['หมายเหตุสำหรับหัวหน้า', r.noteToManager || '']);
+    sumRows.push([], ['ข้อสังเกต']);
+    (r.warnings || []).forEach(function (w) { sumRows.push([w]); });
+    add('สรุปยอด', head.concat(sumRows), [1], [52, 16]);
+    add('รายการใช้จ่าย', head.concat([['#', 'วันที่จ่าย', 'เลขที่', 'ผู้ขอเบิก', 'ประเภท', 'รายละเอียด', 'หมวด', 'จ่ายเป็น', 'จ่าย', 'ใช้จริง', 'ทอน', 'เอกสาร', 'เลขที่ใบสำคัญ', 'สถานะ']]).concat(
+      r.items.map(function (t, i) { return [i + 1, thDate(t.PaidDate), t.TxnId, t.Requester, t.TxnType || 'ทดรองจ่าย', t.Description, t.Category, chOf(t.PayChannel), n(t.TotalPaid), n(t.ActualAmount), n(t.ChangeReturned), t.DocStatus || '', t.VoucherNo || '', t.Status]; })).concat(
+      [['', '', '', '', '', '', '', 'รวม', n(r.totals.paid), n(r.totals.actual), n(r.totals.change)]]), [8, 9, 10], [5, 12, 11, 14, 16, 34, 16, 9, 12, 12, 10, 12, 14, 26]);
+    add('เงินเข้ากองกลาง', head.concat([['วันที่', 'เลขที่', 'มาจาก', 'รายละเอียด (ลูกค้า/เลขที่บิล)', 'เข้าทาง', 'จำนวนเงิน', 'หมายเหตุ']]).concat(
+      r.topupList.map(function (t) { return [thDate(t.TopupDate), t.TopupId, t.Source || 'เบิกจากบริษัท', t.SourceDetail || '', chOf(t.Channel) === CH_BANK ? 'โอนเข้าบัญชี' : 'เงินสด', n(t.Amount), t.Note || '']; })).concat(
+      [['', '', '', '', 'รวม', n(r.topupTotal)]]), [5], [12, 10, 18, 34, 14, 14, 24]);
+    var cd = claimData(r);
+    add('ใบสรุปการเบิกชดเชย', head.concat([['วันเดือนปี', 'เลขที่ใบเสร็จ/ใบสำคัญ', 'จ่ายให้ / รายการ'].concat(cd.cols).concat(['อื่น ๆ จำนวนเงิน', 'อื่น ๆ รายการ', 'หมายเหตุ'])]).concat(
+      cd.rows.map(function (x) {
+        return [thDate(x.date), x.no, x.who + ' — ' + x.what].concat(cd.cols.map(function (cc) { return cc === x.cat ? r2(x.amt) : ''; })).concat([cd.isCol[x.cat] ? '' : r2(x.amt), cd.isCol[x.cat] ? '' : x.cat, x.note]);
+      })).concat([['ยอดรวม', '', r2(cd.grand)].concat(cd.cols.map(function (cc) { return r2(cd.colSum[cc] || 0); })).concat([r2(cd.otherSum)]), [],
+      ['ยอดคงเหลือในมือ', '', n(r.systemCash)], ['เอกสารที่อยู่ระหว่างการเบิก', '', n(r.openAdvTotal)],
+      ['เบิกชดเชยงวดนี้', '', n(r.requestedTopup !== undefined ? r.requestedTopup : cd.grand)], ['วงเงินสดย่อยที่ถืออยู่', '', r.target > 0 ? n(r.target) : '']]), null,
+      [12, 16, 40].concat(cd.cols.map(function () { return 14; })).concat([14, 16, 18]));
+    if (r.openAdvances.length) add('ค้างเคลียร์', head.concat([['เลขที่', 'วันที่จ่าย', 'ผู้ขอเบิก', 'รายละเอียด', 'จ่าย', 'คืนแล้ว', 'ค้างเคลียร์']]).concat(
+      r.openAdvances.map(function (t) { return [t.TxnId, thDate(t.PaidDate), t.Requester, t.Description, n(t.TotalPaid), n(t.ChangeReturned), n(t.Outstanding)]; })), [4, 5, 6], [11, 12, 14, 34, 12, 12, 12]);
+    if (r.reimbPending.length) add('ค้างคืนพนักงาน', head.concat([['เลขที่', 'วันที่ในบิล', 'พนักงาน', 'รายละเอียด', 'ยอดบิล', 'เอกสาร']]).concat(
+      r.reimbPending.map(function (t) { return [t.TxnId, thDate(t.RequestDate), t.Requester, t.Description, n(t.RequestedAmount), t.DocStatus || '']; })), [4], [11, 12, 14, 34, 12, 12]);
+    X.writeFile(wb, safeName(docSpec('report', r).title) + '.xlsx');
   }
   function showReport(r) {
     S.lastReport = r;
@@ -1713,6 +1959,8 @@
     f.elements.custodianEmail.value = s.custodianEmail || '';
     f.elements.targetFloat.value = s.targetFloat || '';
     f.elements.categories.value = (s.categories || []).join('\n');
+    f.elements.maxPerTxn.value = s.maxPerTxn || '';
+    f.elements.pettyPolicy.value = s.pettyPolicy || '';
   }
 
   // ================================================================
@@ -1775,6 +2023,7 @@
         (n ? ' <span class="' + (n >= 3 ? 'e-late' : 'e-muted') + '">(' + n + ' วันแล้ว)</span>' : ' <span class="e-muted">(วันนี้)</span>'), 'billfor', 'เอาบิลมาแล้ว');
     });
     if (todo) html += '<h3 class="e-h3">เรื่องที่ต้องตาม</h3><div class="e-todos">' + todo + '</div>';
+    html += policyBox();
     if (review.length) html += '<div class="e-muted e-small" style="margin-top:8px">มี ' + review.length + ' รายการรอผู้ดูแลระบบตรวจ</div>';
     b.innerHTML = html;
     window.scrollTo(0, 0);
@@ -1782,6 +2031,31 @@
   var TONE = { advance: 'green', bill: 'blue', billfor: 'blue', reimb: 'purple', topup: 'teal', count: 'amber', report: 'coral', give: 'green', repay: 'purple' };
   function eAct(key, ico, t, sub) {
     return '<button type="button" class="e-act tone-' + TONE[key] + '" data-e="' + key + '"><span class="e-ico">' + ico + '</span><span><span class="e-act-t">' + t + '</span><br><span class="e-act-s">' + esc(sub) + '</span></span></button>';
+  }
+  function maxPer() { return num(S.settings.maxPerTxn); }
+  function policyBox() {
+    var pol = String(S.settings.pettyPolicy || '').trim(), mx = maxPer();
+    if (!pol && !mx) return '';
+    return '<div class="e-policy"><button type="button" class="e-policy-h" data-e="policy">📋 ระเบียบการใช้เงินสดย่อย' + (mx ? ' · จ่ายได้ไม่เกิน <b>' + money(mx) + ' บาท/ครั้ง</b>' : '') + ' <span class="e-muted e-small">(แตะเพื่อดู)</span></button>' +
+      '<div id="e-policy-body" class="e-policy-b hidden">' + esc(pol).replace(/\n/g, '<br>') +
+      (mx ? '<div class="e-policy-max">ยอดเกิน <b>' + money(mx) + ' บาท</b> ต่อครั้ง → ไม่จ่ายจากเงินสดย่อย ให้ทำ<b>ใบตั้งเบิก</b>ส่งเจ้านายอนุมัติ</div>' : '') + '</div></div>';
+  }
+  /** เตือนเมื่อยอดเกินวงเงินต่อครั้ง (ใช้ใน after ของฟอร์ม) */
+  function bindOverWarn() {
+    var mx = maxPer(), inp = $('#e-amt'), w = $('#e-overwarn');
+    if (!mx || !inp || !w) return;
+    var upd = function () { var over = num(inp.value) > mx; w.classList.toggle('hidden', !over); };
+    inp.addEventListener('input', upd); upd();
+  }
+  function overWarnHtml() {
+    var mx = maxPer();
+    return mx ? '<div id="e-overwarn" class="e-warnline hidden">⚠ เกินวงเงินต่อครั้ง ' + money(mx) + ' บาท — ตามระเบียบควรทำ<b>ใบตั้งเบิก</b>ส่งเจ้านายแทน</div>' : '';
+  }
+  function checkOver(s) {
+    var mx = maxPer();
+    if (!mx || s.amount <= mx || s.overOk) return null;
+    if (confirm('ยอด ' + money(s.amount) + ' บาท เกินวงเงินต่อครั้ง (' + money(mx) + ' บาท)\n\nตามระเบียบ ยอดใหญ่ต้องทำใบตั้งเบิกส่งเจ้านาย\nได้รับอนุมัติให้จ่ายจากเงินสดย่อยแล้วใช่ไหม?')) { s.overOk = true; return null; }
+    return 'ยอดเกินวงเงินต่อครั้ง — ให้ทำใบตั้งเบิกส่งเจ้านายแทน';
   }
   function eTodo(t, text, act, label, cls) {
     return '<div class="e-todo' + (cls ? ' ' + cls : '') + '" data-id="' + esc(t.TxnId) + '"><span>' + text + '</span><button type="button" class="ebtn ebtn-sm" data-e="' + act + '">' + label + '</button></div>';
@@ -1930,9 +2204,9 @@
   var EASY = {
     advance: function () {
       eForm({
-        title: '💵 มีคนมาขอเบิกเงิน', tone: 'green',
+        title: '💵 มีคนมาขอเบิกเงิน', tone: 'green', after: bindOverWarn,
         html: function (s) {
-          return fName('ใครมาขอเบิก?', s) + fWhat('จะเอาเงินไปซื้ออะไร?', s) + fMoney('ขอเบิกกี่บาท?', 'e-amt', s.amount) +
+          return fName('ใครมาขอเบิก?', s) + fWhat('จะเอาเงินไปซื้ออะไร?', s) + fMoney('ขอเบิกกี่บาท?', 'e-amt', s.amount) + overWarnHtml() +
             fYesNo('ให้เงินไปแล้วหรือยัง?', 'given', '💵 ให้เงินไปแล้ว', 'ยังไม่ได้ให้', s) +
             fChannel('ให้เป็นเงินสด หรือโอนให้?', s, ' data-showif="given"' + (s.given ? '' : ' class="hidden"')) + fDate('วันที่', 'e-date');
         },
@@ -1941,6 +2215,7 @@
           var m = readMoney('e-amt', 'จำนวนเงิน'); if (m.err) return m.err; s.amount = m.v;
           if (s.given === undefined) return 'กรุณาแตะว่าให้เงินไปแล้วหรือยัง';
           if (s.given && !s.channel) return 'กรุณาแตะว่าให้เป็นเงินสด หรือโอน';
+          e = checkOver(s); if (e) return e;
           s.date = val('e-date') || S.today; return null;
         },
         confirm: function (s) { return 'ยืนยันบันทึก?\n\n' + s.requester + ' ขอเบิก ' + money(s.amount) + ' บาท\nซื้อ: ' + s.description + '\n' + (s.given ? 'ให้เงินไปแล้ว (' + (s.channel === CH_BANK ? 'โอน' : 'เงินสด') + ')' : 'ยังไม่ได้ให้เงิน'); },
@@ -1975,9 +2250,9 @@
 
     reimb: function () {
       eForm({
-        title: '↩️ มีคนจ่ายเงินตัวเองไปก่อน', tone: 'purple',
+        title: '↩️ มีคนจ่ายเงินตัวเองไปก่อน', tone: 'purple', after: bindOverWarn,
         html: function (s) {
-          return fName('ใครเป็นคนจ่ายไปก่อน?', s) + fWhat('ซื้ออะไร / จ่ายค่าอะไรไป?', s) + fMoney('ในบิลเขียนยอดรวมกี่บาท?', 'e-amt', s.amount) +
+          return fName('ใครเป็นคนจ่ายไปก่อน?', s) + fWhat('ซื้ออะไร / จ่ายค่าอะไรไป?', s) + fMoney('ในบิลเขียนยอดรวมกี่บาท?', 'e-amt', s.amount) + overWarnHtml() +
             fDocs(s) + fYesNo('คืนเงินให้เขาแล้วหรือยัง?', 'given', '💵 คืนเงินแล้ว', 'ยังไม่ได้คืน', s) +
             fChannel('คืนเป็นเงินสด หรือโอนให้?', s, ' data-showif="given"' + (s.given ? '' : ' class="hidden"')) + fDate('วันที่ในบิล', 'e-date');
         },
@@ -1987,6 +2262,7 @@
           e = readDocs(s); if (e) return e;
           if (s.given === undefined) return 'กรุณาแตะว่าคืนเงินแล้วหรือยัง';
           if (s.given && !s.channel) return 'กรุณาแตะว่าคืนเป็นเงินสด หรือโอน';
+          var oe = checkOver(s); if (oe) return oe;
           s.date = val('e-date') || S.today;
           if (s.date > S.today) return 'วันที่ในบิลต้องไม่เป็นวันข้างหน้า';
           return null;
@@ -2097,7 +2373,13 @@
           var rep = await call('createReport', { roundId: S.dash.round.RoundId, requestedTopup: s.amount, noteToManager: s.note, confirmed: true, clientRequestId: s.rid });
           E.lastReport = rep;
           easyDone('สร้างรายงานแล้ว<br><span class="e-muted">กด "พิมพ์ / บันทึก PDF" แล้วส่งให้หัวหน้า (พิมพ์ซ้ำได้ที่แท็บ 🖨 รายงาน)</span><br>' +
-            '<button type="button" class="ebtn ebtn-pri" data-e="print" style="margin:12px 0;--t:#d0735e">🖨 พิมพ์ / บันทึก PDF</button>', '<div class="e-docprev">' + reportHtml(rep) + '</div>');
+            '<button type="button" class="ebtn ebtn-pri" data-e="print" style="margin:12px 6px;--t:#d0735e">🖨 พิมพ์รายงาน</button>' +
+            '<button type="button" class="ebtn ebtn-pri" data-e="printclaim" style="margin:12px 6px;--t:#5f86b0">🧾 พิมพ์ใบสรุปการเบิกชดเชย</button><br>' +
+            '<span class="e-small e-muted">ส่งออกไฟล์: </span>' +
+            '<button type="button" class="ebtn ebtn-sm" data-e="outlast" data-k="report" data-h="pdf">📄 PDF</button> ' +
+            '<button type="button" class="ebtn ebtn-sm" data-e="outlast" data-k="report" data-h="png">🖼 รูปภาพ</button> ' +
+            '<button type="button" class="ebtn ebtn-sm" data-e="outlast" data-k="claim" data-h="pdf">📄 PDF ใบสรุป</button> ' +
+            '<button type="button" class="ebtn ebtn-sm" data-e="outlast" data-k="report" data-h="xlsx">📊 Excel</button>', '<div class="e-docprev">' + reportHtml(rep) + '</div>');
         }
       }, { rid: rid() });
     }
@@ -2213,6 +2495,15 @@
       if (a === 'reports') { if (E.form && E.dirty && !confirm('ยกเลิกเรื่องนี้?')) return; easyReports(); return; }
       if (a === 'printsum') { printSummaryNow(b); return; }
       if (a === 'printrep') { printSavedReport(v, b); return; }
+      if (a === 'printclaim') { if (E.lastReport && !$('#e-tab-reports').classList.contains('sel')) printClaim(E.lastReport); else printClaimNow(b); return; }
+      if (a === 'printclaimrep') { printClaimSaved(v, b); return; }
+      if (a === 'out') {
+        var k = b.getAttribute('data-k'), h = b.getAttribute('data-h');
+        runOut(k, h, function () { var pp = repParams(); return call('getReportPreview', { roundId: pp.roundId, fromDate: pp.fromDate || '', toDate: pp.toDate || '' }); }, b); return;
+      }
+      if (a === 'outlast') { var lr = E.lastReport; if (lr) runOut(b.getAttribute('data-k'), b.getAttribute('data-h'), function () { return Promise.resolve(lr); }, b); return; }
+      if (a === 'orient') { setOrient(v); $$('[data-e=orient]').forEach(function (x) { x.classList.toggle('sel', x === b); }); return; }
+      if (a === 'policy') { var pb = $('#e-policy-body'); if (pb) pb.classList.toggle('hidden'); return; }
       if (a === 'voucher') { printVoucherById(v); return; }
       if (a === 'fill') { var n = $('#e-name'); if (n) { n.value = v; E.dirty = true; wErr(''); } return; }
       if (a === 'cat') { E.state.category = v; $$('[data-e=cat]').forEach(function (x) { x.classList.toggle('sel', x === b); }); E.dirty = true; wErr(''); return; }
@@ -2580,34 +2871,81 @@ function printVouchers(list, mode){
     window.scrollTo(0, 0);
   }
 
+  function repParams() {
+    var p = E.repParams || {};
+    if (!p.roundId) p.roundId = S.dash && S.dash.round ? S.dash.round.RoundId : (S.rounds[0] ? S.rounds[0].RoundId : '');
+    return p;
+  }
+  function outBtns(kind) {
+    return '<div class="e-outs">' + [['print', '🖨 พิมพ์'], ['pdf', '📄 PDF'], ['png', '🖼 รูปภาพ'], ['xlsx', '📊 Excel']].map(function (o) {
+      return '<button type="button" class="ebtn ebtn-sm' + (o[0] === 'print' ? ' ebtn-pri' : '') + '" data-e="out" data-k="' + kind + '" data-h="' + o[0] + '">' + o[1] + '</button>';
+    }).join('') + '</div>';
+  }
   async function easyReports() {
     E.form = null; E.state = null; eTab('reports');
-    var d = S.dash, b = eb();
-    var html = '<div class="e-rep-cards">' +
-      '<div class="e-rcard tone-teal"><div class="e-rcard-t">📊 รายงานสรุปรอบนี้</div><div class="e-act-s">ยอดเงิน รายการใช้จ่าย แยกตามหมวด และรายการที่ยังค้าง ณ วันนี้ — ใช้ส่งหัวหน้าดูได้ทุกเมื่อ</div>' +
-      '<button type="button" class="ebtn ebtn-pri" data-e="printsum"' + (d && d.round ? '' : ' disabled') + '>🖨 พิมพ์ / บันทึก PDF</button></div>' +
-      '<div class="e-rcard tone-coral"><div class="e-rcard-t">💸 รายงานขอเติมเงิน</div><div class="e-act-s">เมื่อเงินใกล้หมด สร้างรายงานพร้อมยอดที่ขอเติม แล้วพิมพ์ส่งหัวหน้า</div>' +
-      '<button type="button" class="ebtn ebtn-pri" data-e="report"' + (d && d.round ? '' : ' disabled') + '>＋ ทำรายงานขอเติมเงิน</button></div></div>' +
-      '<div class="e-panel"><div class="e-panel-t">รายงานขอเติมเงินที่เคยทำ (พิมพ์ซ้ำได้)</div><div id="e-replist" class="e-muted">กำลังโหลด...</div></div>';
+    var b = eb(), p = repParams(), o = getOrient(), df = getDocFont();
+    var html = '<div class="e-panel e-repset tone-teal"><div class="e-panel-t">⚙️ ตั้งค่ารายงาน</div><div class="e-repset-g">' +
+      '<label>รอบ<select class="e-in e-in-sm" id="rp-round">' + S.rounds.map(function (r) { return opt(r.RoundId, roundLabel(r), r.RoundId === p.roundId); }).join('') + '</select></label>' +
+      '<label>ตั้งแต่วันที่<input type="date" class="e-in e-in-sm" id="rp-from" value="' + esc(p.fromDate || '') + '"></label>' +
+      '<label>ถึงวันที่<input type="date" class="e-in e-in-sm" id="rp-to" value="' + esc(p.toDate || '') + '"></label>' +
+      '<label>ฟอนต์<select class="e-in e-in-sm" id="rp-font">' + DOC_FONTS.map(function (f) { return opt(f, f, f === df.family); }).join('') + '</select></label>' +
+      '<label>ขนาดอักษร<select class="e-in e-in-sm" id="rp-size">' + [9, 10, 11, 11.5, 12, 13, 14, 15, 16, 18].map(function (z) { return opt(String(z), z + ' px', z === df.size); }).join('') + '</select></label>' +
+      '<label>แนวกระดาษ (รายงาน)<span class="e-opts"><button type="button" class="e-opt' + (o === 'portrait' ? ' sel' : '') + '" data-e="orient" data-v="portrait">📄 ตั้ง</button>' +
+      '<button type="button" class="e-opt' + (o === 'landscape' ? ' sel' : '') + '" data-e="orient" data-v="landscape">📃 นอน</button></span></label></div>' +
+      '<div class="e-muted e-small" id="rp-range">' + rangeText(p) + '</div></div>' +
+      '<div class="e-rep-cards e-rep-3">' +
+      '<div class="e-rcard tone-teal"><div class="e-rcard-t">📊 รายงานสรุป</div><div class="e-act-s">ยอดเงิน เงินเข้ากองกลาง รายการใช้จ่าย แยกตามหมวด และรายการที่ยังค้าง</div>' + outBtns('report') + '</div>' +
+      '<div class="e-rcard tone-blue"><div class="e-rcard-t">🧾 ใบสรุปการเบิกชดเชย</div><div class="e-act-s">แบบฟอร์มมาตรฐาน แยกคอลัมน์ตามหมวด พร้อมช่องเซ็น (A4 แนวนอน)</div>' + outBtns('claim') + '</div>' +
+      '<div class="e-rcard tone-coral"><div class="e-rcard-t">💸 รายงานขอเติมเงิน</div><div class="e-act-s">เมื่อเงินใกล้หมด สร้างรายงานพร้อมยอดที่ขอเติม (รอบปัจจุบัน)</div>' +
+      '<button type="button" class="ebtn ebtn-pri ebtn-sm" data-e="report"' + (S.dash && S.dash.round ? '' : ' disabled') + '>＋ ทำรายงานขอเติมเงิน</button></div></div>' +
+      '<div class="e-panel"><div class="e-panel-t">รายงานขอเติมเงินที่เคยทำ</div><div id="e-replist" class="e-muted">กำลังโหลด...</div></div>';
     b.innerHTML = html;
+    var sync = function () {
+      E.repParams = { roundId: val('rp-round'), fromDate: val('rp-from'), toDate: val('rp-to') };
+      setDocFont({ family: val('rp-font'), size: Number(val('rp-size')) });
+      $('#rp-range').innerHTML = rangeText(E.repParams);
+    };
+    ['rp-round', 'rp-from', 'rp-to', 'rp-font', 'rp-size'].forEach(function (id) { $('#' + id).addEventListener('change', sync); });
     try {
       var rows = await call('listReports');
       var box = $('#e-replist'); if (!box) return;
       box.className = '';
-      box.innerHTML = rows.length ? '<table class="e-recent"><thead><tr><th>เลขที่</th><th>ช่วงวันที่</th><th class="r">ขอเติม (บาท)</th><th>ทำเมื่อ</th><th></th></tr></thead><tbody>' +
+      var sel = '<option value="">⬇ เลือก...</option><option value="report|print">🖨 พิมพ์รายงาน</option><option value="claim|print">🖨 พิมพ์ใบสรุปชดเชย</option>' +
+        '<option value="report|pdf">📄 PDF รายงาน</option><option value="claim|pdf">📄 PDF ใบสรุปชดเชย</option><option value="report|png">🖼 รูปภาพรายงาน</option>' +
+        '<option value="claim|png">🖼 รูปภาพใบสรุปชดเชย</option><option value="report|xlsx">📊 Excel</option>';
+      box.innerHTML = rows.length ? '<table class="e-recent"><thead><tr><th>เลขที่</th><th>ช่วงวันที่</th><th class="r">ขอเติม (บาท)</th><th>ทำเมื่อ</th><th>พิมพ์ / ส่งออก</th></tr></thead><tbody>' +
         rows.slice(0, 30).map(function (r) {
           return '<tr><td>' + esc(r.ReportId) + '</td><td class="nowrap">' + thDate(r.FromDate) + ' – ' + thDate(r.ToDate) + '</td><td class="r">' + money(r.RequestedTopup) + '</td><td class="nowrap">' + thDate(r.CreatedAt) + '</td>' +
-            '<td class="r"><button type="button" class="ebtn ebtn-sm" data-e="printrep" data-v="' + esc(r.ReportId) + '">🖨 พิมพ์</button></td></tr>';
+            '<td><select class="e-in e-in-sm e-outsel" data-rep="' + esc(r.ReportId) + '">' + sel + '</select></td></tr>';
         }).join('') + '</tbody></table>' : '<div class="e-muted">ยังไม่เคยทำรายงานขอเติมเงิน</div>';
+      $$('.e-outsel', box).forEach(function (sl) {
+        sl.addEventListener('change', function () {
+          var v = sl.value; if (!v) return; var kh = v.split('|'); sl.disabled = true;
+          runOut(kh[0], kh[1], function () { return call('viewReport', sl.getAttribute('data-rep')); }).then(function () { sl.value = ''; sl.disabled = false; });
+        });
+      });
     } catch (e) { var bx = $('#e-replist'); if (bx) bx.textContent = e.message; }
   }
-  async function printSummaryNow(btn) {
-    if (!S.dash || !S.dash.round) return;
-    var old = btn.textContent; btn.disabled = true; btn.textContent = 'กำลังเตรียม...';
-    try { printReport(await call('getReportPreview', { roundId: S.dash.round.RoundId })); }
-    catch (e) { toast(e.message, 'err'); }
-    finally { btn.disabled = false; btn.textContent = old; }
+  function rangeText(p) {
+    var r = S.rounds.filter(function (x) { return x.RoundId === p.roundId; })[0];
+    if (!r) return '';
+    return 'ช่วงรายงาน: ' + (p.fromDate ? thDate(p.fromDate) : thDate(r.StartDate) + ' (ต้นรอบ)') + ' ถึง ' + (p.toDate ? thDate(p.toDate) : (r.CloseDate ? thDate(r.CloseDate) + ' (ปิดรอบ)' : 'วันนี้')) + ' — เว้นวันที่ว่าง = ทั้งรอบ';
   }
+  var outBusy = false;
+  async function runOut(kind, how, getR, btn) {
+    if (outBusy) return; outBusy = true;
+    var old = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'กำลังเตรียม...'; }
+    try { var r = await getR(); await outputDoc(kind, r, how); if (how !== 'print') toast('ส่งออกไฟล์แล้ว — ดูในโฟลเดอร์ดาวน์โหลด'); }
+    catch (e) { toast(e.message, 'err'); }
+    finally { outBusy = false; if (btn) { btn.disabled = false; btn.textContent = old; } }
+  }
+  async function withBtn(btn, fn) {
+    var old = btn.textContent; btn.disabled = true; btn.textContent = 'กำลังเตรียม...';
+    try { await fn(); } catch (e) { toast(e.message, 'err'); } finally { btn.disabled = false; btn.textContent = old; }
+  }
+  function printClaimNow(btn) { if (S.dash && S.dash.round) withBtn(btn, async function () { printClaim(await call('getReportPreview', { roundId: S.dash.round.RoundId })); }); }
+  function printClaimSaved(id, btn) { withBtn(btn, async function () { printClaim(await call('viewReport', id)); }); }
   async function printSavedReport(id, btn) {
     var old = btn.textContent; btn.disabled = true; btn.textContent = 'กำลังเตรียม...';
     try { printReport(await call('viewReport', id)); }

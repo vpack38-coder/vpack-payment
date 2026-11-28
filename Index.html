@@ -1,0 +1,1307 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ระบบเงินสดย่อย</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23e8a317'/%3E%3Ccircle cx='32' cy='32' r='21' fill='%23fff3c4' stroke='%238a5a00' stroke-width='4'/%3E%3Ctext x='32' y='43' font-size='30' font-family='Tahoma' font-weight='bold' text-anchor='middle' fill='%238a5a00'%3E%E0%B8%BF%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --pri: #1f4e8c; --bg: #f3f5f8; --line: #d3d9e1; --txt: #222; --muted: #666;
+    --ok: #1b7f3b; --warn: #8a5a00; --err: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { font-family: Tahoma, 'Segoe UI', sans-serif; font-size: 13px; line-height: 1.3; color: var(--txt); background: var(--bg); }
+
+  .topbar { background: var(--pri); color: #fff; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 5px 10px; position: sticky; top: 0; z-index: 10; }
+  .brand { font-weight: bold; font-size: 14px; }
+  #tabs { display: flex; flex-wrap: wrap; gap: 2px; }
+  #tabs button { background: transparent; border: 0; color: #dbe6f5; padding: 4px 8px; font: inherit; cursor: pointer; border-radius: 3px; }
+  #tabs button.active, #tabs button:hover { background: rgba(255,255,255,.2); color: #fff; }
+  .user { margin-left: auto; font-size: 11px; opacity: .85; }
+
+  main { padding: 8px 10px 30px; max-width: 1500px; margin: 0 auto; }
+  h2 { font-size: 15px; margin: 0; }
+  h3 { font-size: 13px; margin: 12px 0 4px; }
+  .sec-head { display: flex; align-items: center; gap: 10px; margin: 2px 0 6px; }
+  .hidden { display: none !important; }
+  .muted { color: var(--muted); }
+  .small { font-size: 11.5px; }
+  .r { text-align: right; }
+  .nowrap { white-space: nowrap; }
+  .neg { color: var(--err); }
+  .pos { color: var(--ok); }
+
+  .panel { background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; margin-bottom: 8px; }
+  .panel h4 { margin: 0 0 5px; font-size: 13px; }
+  .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .cols2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+
+  .kv { display: grid; grid-template-columns: max-content auto; gap: 1px 14px; margin: 0; }
+  .kv dt { color: var(--muted); }
+  .kv dd { margin: 0; }
+  .kv dd.big { font-weight: bold; }
+
+  .tbl-wrap { overflow-x: auto; }
+  .tbl { border-collapse: collapse; width: 100%; background: #fff; }
+  .tbl th, .tbl td { border: 1px solid var(--line); padding: 2px 5px; vertical-align: top; text-align: left; }
+  .tbl th { background: #eaf0f7; font-weight: bold; white-space: nowrap; }
+  .tbl td.r, .tbl th.r { text-align: right; white-space: nowrap; }
+  .tbl tr:hover td { background: #f8fafc; }
+  .tbl tfoot td { font-weight: bold; background: #f5f7fa; }
+  .tbl td.desc { min-width: 160px; max-width: 320px; }
+  .tbl td.act { white-space: nowrap; }
+
+  input, select, textarea { font: inherit; padding: 3px 5px; border: 1px solid #b6c0cc; border-radius: 3px; width: 100%; background: #fff; color: inherit; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid #9ec0ee; border-color: var(--pri); }
+  textarea { min-height: 40px; resize: vertical; }
+  .form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 12px; }
+  .fg label { display: block; font-size: 12px; color: #444; margin-bottom: 1px; }
+  .fg.full { grid-column: 1 / -1; }
+  .fg.btns { display: flex; gap: 6px; align-items: flex-end; }
+  label.chk { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--txt); cursor: pointer; }
+  label.chk input { width: auto; }
+  .filters { display: flex; flex-wrap: wrap; gap: 5px 8px; align-items: flex-end; }
+  .filters .fg { width: 135px; }
+  .filters .fg.w2 { width: 240px; }
+  .filters .fg.btns { width: auto; }
+
+  .btn { font: inherit; padding: 3px 10px; border: 1px solid #98a4b3; background: #fff; border-radius: 3px; cursor: pointer; color: var(--txt); }
+  .btn:hover { background: #f0f4f9; }
+  .btn.pri { background: var(--pri); border-color: var(--pri); color: #fff; }
+  .btn.pri:hover { background: #193f73; }
+  .btn.danger { color: var(--err); border-color: #d6a19d; }
+  .btn.sm { padding: 2px 8px; font-size: 12px; }
+  .btn.xs { padding: 0 6px; font-size: 12px; margin: 1px 0; }
+  .btn:disabled { opacity: .55; cursor: wait; }
+
+  .badge { display: inline-block; padding: 0 5px; border-radius: 3px; font-size: 11.5px; white-space: nowrap; background: #e5e7eb; }
+  .b-pending { background: #fff1c2; }
+  .b-paid { background: #ffdcb8; }
+  .b-billed { background: #d6e6fd; }
+  .b-closed { background: #cdeed7; }
+  .b-cancel { background: #ececec; color: #888; }
+  .b-docbad { background: #fde2e1; }
+  .b-docok { background: #e3f4e8; }
+
+  .alert { padding: 4px 8px; border-radius: 3px; margin: 3px 0; border: 1px solid; }
+  .alert.warn { background: #fff8e6; border-color: #f0c36d; color: var(--warn); }
+  .alert.err { background: #fdecea; border-color: #f1a9a3; color: var(--err); }
+  .alert.info { background: #eef5ff; border-color: #b6d2f5; color: #1d4f8f; }
+  .alert.ok { background: #eaf7ee; border-color: #a9dcb8; color: var(--ok); }
+  .diffbox { margin: 3px 0; }
+
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: flex-start; justify-content: center; z-index: 50; overflow: auto; padding: 24px 8px; }
+  .modal-box { background: #fff; border-radius: 5px; width: 100%; max-width: 640px; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+  .modal-box.wide { max-width: 1000px; }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  .modal-body { padding: 8px 10px 10px; }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; grid-column: 1 / -1; }
+  .infobox { background: #f5f7fa; border: 1px solid var(--line); border-radius: 3px; padding: 4px 8px; margin-bottom: 6px; grid-column: 1 / -1; }
+
+  #toast { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 60; display: flex; flex-direction: column; gap: 4px; width: max-content; max-width: 92vw; }
+  .toast-item { padding: 6px 12px; border-radius: 4px; color: #fff; background: #2d6a3e; box-shadow: 0 3px 10px rgba(0,0,0,.2); }
+  .toast-item.err { background: #a8322b; }
+  #loading { position: fixed; top: 0; left: 0; height: 3px; width: 100%; z-index: 70; display: none; background: linear-gradient(90deg, transparent, #ffb547, transparent); background-size: 50% 100%; animation: ld 1s linear infinite; }
+  #loading.show { display: block; }
+  @keyframes ld { from { background-position: -50% 0; } to { background-position: 150% 0; } }
+
+  /* ---- รายงาน ---- */
+  .report { background: #fff; padding: 12px 16px; border: 1px solid var(--line); max-width: 1050px; font-size: 12.5px; }
+  .report h1 { font-size: 16px; text-align: center; margin: 0; }
+  .report .sub { text-align: center; margin: 2px 0 8px; }
+  .report h4 { font-size: 13px; margin: 10px 0 3px; }
+  .report .sumtbl { width: auto; min-width: 420px; }
+  .report .request { border: 2px solid #333; padding: 5px 10px; margin: 8px 0; display: inline-block; font-size: 14px; }
+  .report .sign { display: flex; justify-content: space-around; margin-top: 34px; text-align: center; }
+  .report .sign div { width: 40%; }
+
+  @media (max-width: 760px) {
+    .form, .cols, .cols2 { grid-template-columns: 1fr; }
+    .filters .fg, .filters .fg.w2 { width: calc(50% - 4px); }
+    .user { display: none; }
+    .report .sumtbl { min-width: 0; width: 100%; }
+  }
+
+  @media print {
+    @page { size: A4; margin: 10mm; }
+    body { background: #fff; font-size: 11px; }
+    .topbar, .no-print, #toast, #loading, .modal { display: none !important; }
+    main { padding: 0; max-width: none; }
+    .view:not(#v-report) { display: none !important; }
+    .report { border: 0; padding: 0; max-width: none; font-size: 11px; }
+    .tbl th, .tbl tfoot td { background: #eee !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .tbl tr { page-break-inside: avoid; }
+    .alert { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+
+  /* ---- เข้าสู่ระบบ ---- */
+  .login { position: fixed; inset: 0; background: var(--bg); z-index: 80; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .login-box { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 18px 20px; width: 100%; max-width: 320px; text-align: center; box-shadow: 0 4px 18px rgba(0,0,0,.08); }
+  .login-box .fg { text-align: left; margin-top: 10px; }
+  .login-box h2 { margin: 6px 0 0; }
+  .login-icon { width: 48px; height: 48px; margin: 0 auto; border-radius: 12px; background: #e8a317; color: #8a5a00; font-size: 28px; font-weight: bold; line-height: 48px; }
+  @media print { .login { display: none !important; } }
+</style>
+
+</head>
+<body>
+  <!-- ===== หน้าเข้าสู่ระบบ ===== -->
+  <div id="login" class="login hidden">
+    <form id="login-form" class="login-box" autocomplete="off">
+      <div class="login-icon">฿</div>
+      <h2>ระบบเงินสดย่อย</h2>
+      <div class="fg"><label>รหัสผ่าน</label><input type="password" id="login-pw" autocomplete="current-password" required></div>
+      <div id="login-msg" class="alert err hidden"></div>
+      <button type="submit" class="btn pri" style="width:100%;margin-top:6px">เข้าสู่ระบบ</button>
+    </form>
+  </div>
+
+  <header class="topbar">
+    <div class="brand" id="brand">ระบบเงินสดย่อย</div>
+    <nav id="tabs">
+      <button type="button" data-view="dashboard" class="active">แดชบอร์ด</button>
+      <button type="button" data-view="txns">รายการเบิก</button>
+      <button type="button" data-view="new">+ บันทึกคำขอ</button>
+      <button type="button" data-view="rounds">รอบเงิน / เติมเงิน</button>
+      <button type="button" data-view="report">รายงานขอเติมเงิน</button>
+      <button type="button" data-view="audit">ประวัติ</button>
+      <button type="button" data-view="settings">ตั้งค่า</button>
+    </nav>
+    <div class="user"><span id="user"></span> <button type="button" class="btn xs" id="btn-logout">ออกจากระบบ</button></div>
+  </header>
+
+  <main>
+    <!-- ===== แดชบอร์ด ===== -->
+    <section id="v-dashboard" class="view">
+      <div class="sec-head">
+        <h2>แดชบอร์ด</h2>
+        <button type="button" class="btn sm" id="btn-refresh">รีเฟรช</button>
+      </div>
+      <div id="dash-body"><div class="muted">กำลังโหลด...</div></div>
+    </section>
+
+    <!-- ===== รายการเบิก ===== -->
+    <section id="v-txns" class="view hidden">
+      <div class="sec-head"><h2>รายการเบิก / ค้นหา</h2></div>
+      <form data-form="filter" class="panel filters" autocomplete="off">
+        <div class="fg"><label>รอบ</label><select name="roundId" id="flt-round"></select></div>
+        <div class="fg"><label>วันที่แจ้ง ตั้งแต่</label><input type="date" name="from"></div>
+        <div class="fg"><label>ถึง</label><input type="date" name="to"></div>
+        <div class="fg"><label>ชื่อพนักงาน</label><input type="text" name="requester" maxlength="100"></div>
+        <div class="fg"><label>หมวด</label><select name="category" id="flt-cat"></select></div>
+        <div class="fg w2"><label>สถานะรายการ</label><select name="status" id="flt-status"></select></div>
+        <div class="fg"><label>สถานะเอกสาร</label><select name="docStatus" id="flt-doc"></select></div>
+        <div class="fg"><label>เลขที่รายการ</label><input type="text" name="txnId" maxlength="20"></div>
+        <div class="fg"><label>เลขที่ใบสำคัญจ่าย</label><input type="text" name="voucherNo" maxlength="50"></div>
+        <div class="fg btns">
+          <button type="submit" class="btn pri">ค้นหา</button>
+          <button type="button" class="btn" id="btn-filter-clear">ล้าง</button>
+        </div>
+      </form>
+      <div class="muted small" id="txn-count"></div>
+      <div class="tbl-wrap"><table class="tbl" id="t-txns"></table></div>
+    </section>
+
+    <!-- ===== บันทึกคำขอใหม่ ===== -->
+    <section id="v-new" class="view hidden">
+      <div class="sec-head"><h2>บันทึกคำขอเบิกใหม่</h2></div>
+      <div id="new-noround" class="alert warn hidden">ยังไม่มีรอบเงินสดย่อยที่เปิดอยู่ — กรุณาเปิดรอบในหน้า "รอบเงิน / เติมเงิน" ก่อน</div>
+      <form data-form="new" class="panel form" autocomplete="off" style="max-width:760px">
+        <div class="fg"><label>วันที่พนักงานแจ้งขอเบิก *</label><input type="date" name="requestDate" required></div>
+        <div class="fg"><label>ชื่อพนักงานผู้ขอเบิก *</label><input type="text" name="requester" list="dl-requesters" maxlength="100" required></div>
+        <div class="fg full"><label>รายละเอียด — จะซื้ออะไร / นำเงินไปใช้ทำอะไร *</label><textarea name="description" maxlength="500" required></textarea></div>
+        <div class="fg"><label>หมวดค่าใช้จ่าย *</label><select name="category" id="new-cat" required></select></div>
+        <div class="fg"><label>จำนวนเงินที่ขอ (บาท) *</label><input type="number" name="requestedAmount" step="0.01" min="0.01" inputmode="decimal" required></div>
+        <div class="fg full"><label>หมายเหตุ</label><input type="text" name="note" maxlength="500"></div>
+        <div class="fg full"><label class="chk"><input type="checkbox" name="payNow" id="new-paynow"> จ่ายเงินให้พนักงานแล้ว (บันทึกการจ่ายพร้อมกัน)</label></div>
+        <div class="fg paynow hidden"><label>จำนวนเงินที่จ่ายจริง (บาท) *</label><input type="number" name="paidAmount" step="0.01" min="0.01" inputmode="decimal"></div>
+        <div class="fg paynow hidden"><label>วันที่จ่ายเงิน *</label><input type="date" name="paidDate"></div>
+        <div class="fg full btns"><button type="submit" class="btn pri">บันทึกคำขอ</button></div>
+      </form>
+      <datalist id="dl-requesters"></datalist>
+    </section>
+
+    <!-- ===== รอบเงิน / เติมเงิน ===== -->
+    <section id="v-rounds" class="view hidden">
+      <div class="sec-head"><h2>รอบเงินสดย่อย / เติมเงิน / นับเงินสด</h2></div>
+      <div id="round-body"><div class="muted">กำลังโหลด...</div></div>
+      <h3>ประวัติรอบ</h3>
+      <div class="tbl-wrap"><table class="tbl" id="t-rounds"></table></div>
+    </section>
+
+    <!-- ===== รายงาน ===== -->
+    <section id="v-report" class="view hidden">
+      <div class="no-print">
+        <div class="sec-head"><h2>รายงานขอเติมเงิน</h2></div>
+        <form data-form="report" class="panel filters" autocomplete="off">
+          <div class="fg w2"><label>รอบเงินสดย่อย *</label><select name="roundId" id="rep-round" required></select></div>
+          <div class="fg"><label>ตั้งแต่วันที่ (ว่าง = ต้นรอบ)</label><input type="date" name="fromDate"></div>
+          <div class="fg"><label>ถึงวันที่ (ว่าง = ปิดรอบ/วันนี้)</label><input type="date" name="toDate"></div>
+          <div class="fg btns"><button type="submit" class="btn pri">คำนวณยอด</button></div>
+        </form>
+        <div id="rep-confirm"></div>
+        <div id="rep-actions" class="hidden" style="margin:8px 0">
+          <button type="button" class="btn pri" id="btn-print">พิมพ์ / บันทึกเป็น PDF</button>
+          <span class="muted small">ในหน้าต่างพิมพ์ เลือก "บันทึกเป็น PDF" ได้</span>
+        </div>
+      </div>
+      <div id="rep-doc"></div>
+      <div class="no-print">
+        <h3>รายงานที่เคยสร้าง</h3>
+        <div class="tbl-wrap"><table class="tbl" id="t-reports"></table></div>
+      </div>
+    </section>
+
+    <!-- ===== ประวัติ ===== -->
+    <section id="v-audit" class="view hidden">
+      <div class="sec-head"><h2>ประวัติการทำรายการ (Audit Log)</h2></div>
+      <form data-form="audit" class="panel filters" autocomplete="off">
+        <div class="fg w2"><label>ค้นหา (เลขที่ / การกระทำ / ข้อความ)</label><input type="text" name="q" maxlength="100"></div>
+        <div class="fg"><label>ตั้งแต่วันที่</label><input type="date" name="from"></div>
+        <div class="fg"><label>ถึงวันที่</label><input type="date" name="to"></div>
+        <div class="fg btns"><button type="submit" class="btn pri">ค้นหา</button></div>
+      </form>
+      <div class="muted small" id="audit-count"></div>
+      <div class="tbl-wrap"><table class="tbl" id="t-audit"></table></div>
+    </section>
+
+    <!-- ===== ตั้งค่า ===== -->
+    <section id="v-settings" class="view hidden">
+      <div class="sec-head"><h2>ตั้งค่า</h2></div>
+      <form data-form="settings" class="panel form" autocomplete="off" style="max-width:760px">
+        <div class="fg full"><label>ชื่อบริษัท *</label><input type="text" name="companyName" maxlength="200" required></div>
+        <div class="fg"><label>ชื่อผู้ดูแลเงินสดย่อย</label><input type="text" name="custodianName" maxlength="100"></div>
+        <div class="fg"><label>อีเมลผู้ดูแล</label><input type="email" name="custodianEmail" maxlength="100"></div>
+        <div class="fg"><label>วงเงินสดย่อยเป้าหมาย (บาท)</label><input type="number" name="targetFloat" step="0.01" min="0" inputmode="decimal"></div>
+        <div class="fg"></div>
+        <div class="fg"><label>หมวดค่าใช้จ่าย (บรรทัดละ 1 หมวด) *</label><textarea name="categories" rows="6" required></textarea></div>
+        <div class="fg"><label>รหัสผ่าน</label><div class="muted small">เปลี่ยนรหัสผ่านได้ที่ไฟล์ Google Sheet → เมนู "ระบบเงินสดย่อย" (เฉพาะเจ้าของไฟล์)</div></div>
+        <div class="fg full btns"><button type="submit" class="btn pri">บันทึกการตั้งค่า</button></div>
+      </form>
+      <div class="muted small" id="app-version"></div>
+    </section>
+  </main>
+
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <div class="modal-head"><b id="modal-title"></b><button type="button" class="btn xs" id="modal-close" aria-label="ปิด">✕</button></div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+  <div id="toast"></div>
+  <div id="loading"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ★★★ ใส่ URL ของ Apps Script (ลงท้าย /exec) ที่ได้ตอน Deploy ตรงนี้ ★★★
+  var API_URL = 'https://script.google.com/macros/s/AKfycbyWYVxxcL6f-kkeghQy-Sy64v5GQVLh_s1RTZ96CiuDjF2sTfvkDPLwtWLSDZprOsHxJw/exec';
+  var TOKEN_KEY = 'vpack_pettycash_token';
+
+  // ================================================================
+  // สถานะของหน้าเว็บ
+  // ================================================================
+  var S = {
+    settings: { categories: [] }, statuses: {}, docStatuses: [], rounds: [], openRound: null,
+    today: '', requesters: [], txnMap: {}, user: '', report: null, lastFilter: null, roundsPage: null
+  };
+
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+
+  // ---- แสดงข้อความจากผู้ใช้อย่างปลอดภัย (กัน HTML/JavaScript) ----
+  function esc(v) {
+    return String(v === undefined || v === null ? '' : v).replace(/[&<>"'`]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' }[c];
+    });
+  }
+  function money(n) {
+    if (n === '' || n === null || n === undefined) return '-';
+    var x = Number(n);
+    if (!isFinite(x)) return '-';
+    return x.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function moneyCls(n) { var x = Number(n) || 0; return x < 0 ? 'neg' : ''; }
+  // วันที่แบบ พ.ศ. วว/ดด/ปปปป
+  function thDate(s) {
+    if (!s) return '-';
+    var m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
+    if (!m) return esc(s);
+    return m[3] + '/' + m[2] + '/' + (Number(m[1]) + 543) + (m[4] ? ' ' + m[4] + ':' + m[5] : '');
+  }
+  function num(v) { var n = parseFloat(String(v === undefined || v === null ? '' : v).replace(/,/g, '')); return isFinite(n) ? n : 0; }
+  function r2(n) { var x = Number(n) || 0; return Math.round((x + (x >= 0 ? 1 : -1) * Number.EPSILON) * 100) / 100; }
+  function rid() { return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
+  function daysSince(d) {
+    if (!d || !S.today) return '';
+    var a = new Date(d + 'T00:00:00'), b = new Date(S.today + 'T00:00:00');
+    return Math.round((b - a) / 86400000);
+  }
+
+  // ================================================================
+  // เรียก Apps Script
+  // ================================================================
+  function getToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
+  function setToken(t) { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
+
+  async function post(body) {
+    var res;
+    try {
+      res = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' });
+    } catch (e) {
+      console.error(e);
+      throw new Error('ติดต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่');
+    }
+    var text = await res.text();
+    try { return JSON.parse(text); }
+    catch (e) { console.error(text); throw new Error('เซิร์ฟเวอร์ตอบกลับผิดรูปแบบ — ตรวจว่า API_URL ถูกต้องและ Deploy เป็น "ทุกคน" แล้ว'); }
+  }
+
+  async function call(fn, arg) {
+    var res = await post({ action: fn, token: getToken(), payload: arg === undefined ? null : arg });
+    if (res && res.ok) return res.data;
+    if (res && res.code === 'AUTH') { setToken(''); showLogin(res.error); }
+    throw new Error((res && res.error) || 'เกิดข้อผิดพลาด');
+  }
+
+  function showLogin(msg) {
+    $('#login').classList.remove('hidden');
+    var m = $('#login-msg');
+    m.classList.toggle('hidden', !msg);
+    m.textContent = msg || '';
+    $('#login-pw').value = '';
+    setTimeout(function () { $('#login-pw').focus(); }, 50);
+  }
+
+  function bindLogin() {
+    $('#login-form').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var btn = this.querySelector('button[type="submit"]');
+      var pw = $('#login-pw').value;
+      if (!pw) return;
+      btn.disabled = true; btn.textContent = 'กำลังตรวจสอบ...';
+      try {
+        var res = await post({ action: 'login', password: pw });
+        if (!res.ok) throw new Error(res.error);
+        setToken(res.data.token);
+        $('#login').classList.add('hidden');
+        $('#login-pw').value = '';
+        loadInit(true);
+      } catch (err) {
+        showLogin(err.message);
+      } finally { btn.disabled = false; btn.textContent = 'เข้าสู่ระบบ'; }
+    });
+    $('#btn-logout').addEventListener('click', async function () {
+      if (!confirm('ออกจากระบบ?')) return;
+      var t = getToken(); setToken('');
+      try { await post({ action: 'logout', token: t }); } catch (e) {}
+      showLogin('');
+    });
+  }
+
+  var busy = 0;
+  function setBusy(on) { busy = Math.max(0, busy + (on ? 1 : -1)); $('#loading').classList.toggle('show', busy > 0); }
+
+  function toast(msg, type) {
+    var el = document.createElement('div');
+    el.className = 'toast-item' + (type === 'err' ? ' err' : '');
+    el.textContent = msg;
+    $('#toast').appendChild(el);
+    setTimeout(function () { el.remove(); }, type === 'err' ? 6000 : 3000);
+  }
+
+  /** กันกดซ้ำ: ปิดปุ่มระหว่างบันทึก */
+  async function run(btn, task) {
+    if (btn && btn.disabled) return;
+    var label = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'กำลังบันทึก...'; }
+    setBusy(true);
+    try { await task(); }
+    catch (e) { toast(e.message || String(e), 'err'); }
+    finally { setBusy(false); if (btn) { btn.disabled = false; btn.textContent = label; } }
+  }
+
+  function formData(form) {
+    var o = {};
+    $$('[name]', form).forEach(function (el) {
+      if (el.type === 'checkbox') o[el.name] = el.checked;
+      else o[el.name] = String(el.value || '').trim();
+    });
+    return o;
+  }
+
+  function opt(value, label, selected) {
+    return '<option value="' + esc(value) + '"' + (selected ? ' selected' : '') + '>' + esc(label === undefined ? value : label) + '</option>';
+  }
+  function setOptions(sel, html) { var el = $(sel); var v = el.value; el.innerHTML = html; if (v && $$('option', el).some(function (o) { return o.value === v; })) el.value = v; }
+
+  function statusBadge(s) {
+    var st = S.statuses, cls = '';
+    if (s === st.PENDING) cls = 'b-pending';
+    else if (s === st.PAID) cls = 'b-paid';
+    else if (s === st.BILLED) cls = 'b-billed';
+    else if (s === st.CLOSED) cls = 'b-closed';
+    else if (s === st.CANCELLED) cls = 'b-cancel';
+    return '<span class="badge ' + cls + '">' + esc(s) + '</span>';
+  }
+  function docBadge(d) {
+    if (!d) return '<span class="muted">-</span>';
+    return '<span class="badge ' + (d === 'ครบแล้ว' ? 'b-docok' : 'b-docbad') + '">' + esc(d) + '</span>';
+  }
+  function diffCell(t) {
+    if (t.Difference === '' || t.Difference === undefined) return '-';
+    var d = Number(t.Difference);
+    return d === 0 ? '<span class="pos">0.00</span>' : '<span class="neg" title="' + esc(t.DiffNote) + '">' + money(d) + '</span>';
+  }
+  function roundLabel(r) {
+    return r.RoundId + ' (' + thDate(r.StartDate) + (r.CloseDate ? ' – ' + thDate(r.CloseDate) : ' – ปัจจุบัน') + ')' + (r.Status === 'เปิดอยู่' ? ' • เปิดอยู่' : '');
+  }
+
+  // ================================================================
+  // เริ่มต้น
+  // ================================================================
+  function start() {
+    bindStatic();
+    bindLogin();
+    if (API_URL.indexOf('ใส่รหัส') >= 0) { showLogin('ยังไม่ได้ใส่ API_URL ในไฟล์ index.html'); return; }
+    if (getToken()) loadInit(true); else showLogin('');
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+
+  async function loadInit(first) {
+    setBusy(true);
+    try {
+      var d = await call('getInitialData');
+      applyInit(d);
+      renderDashboard(d.dashboard);
+    } catch (e) {
+      $('#dash-body').innerHTML = '<div class="alert err">' + esc(e.message) + '</div>';
+      if (!first) toast(e.message, 'err');
+    } finally { setBusy(false); }
+  }
+
+  function applyInit(d) {
+    S.settings = d.settings; S.statuses = d.statuses; S.docStatuses = d.docStatuses;
+    S.rounds = d.rounds; S.today = d.today; S.requesters = d.requesters; S.user = d.user;
+    S.openRound = d.dashboard && d.dashboard.round ? d.dashboard.round : null;
+    $('#brand').textContent = 'เงินสดย่อย — ' + (S.settings.companyName || '');
+    $('#user').textContent = S.user;
+    $('#app-version').textContent = 'เวอร์ชัน ' + d.version;
+
+    var cats = S.settings.categories.map(function (c) { return opt(c); }).join('');
+    setOptions('#new-cat', opt('', '-- เลือกหมวด --') + cats);
+    setOptions('#flt-cat', opt('', 'ทุกหมวด') + cats);
+
+    var st = S.statuses;
+    setOptions('#flt-status', opt('', 'ทุกสถานะ') + opt('__OPEN__', 'ค้างเคลียร์ (จ่ายแล้ว ยังไม่ปิด)') +
+      [st.PENDING, st.PAID, st.BILLED, st.CLOSED, st.CANCELLED].map(function (s) { return opt(s); }).join(''));
+    setOptions('#flt-doc', opt('', 'ทั้งหมด') + opt('__INCOMPLETE__', 'ยังไม่ครบ (ส่งบิลแล้ว)') + opt('__NONE__', 'ยังไม่บันทึกเอกสาร') +
+      S.docStatuses.map(function (s) { return opt(s); }).join(''));
+
+    var roundOpts = S.rounds.map(function (r) { return opt(r.RoundId, roundLabel(r)); }).join('');
+    var fr = $('#flt-round');
+    var firstFill = !fr.options.length;
+    setOptions('#flt-round', opt('', 'ทุกรอบ') + roundOpts);
+    if (firstFill && S.openRound) fr.value = S.openRound.RoundId;
+    var rr = $('#rep-round');
+    setOptions('#rep-round', opt('', '-- เลือกรอบ --') + roundOpts);
+    if (!rr.value && S.rounds.length) rr.value = S.rounds[0].RoundId;
+
+    $('#dl-requesters').innerHTML = S.requesters.map(function (n) { return '<option value="' + esc(n) + '"></option>'; }).join('');
+    $('#new-noround').classList.toggle('hidden', !!S.openRound);
+    resetNewForm(false);
+  }
+
+  function bindStatic() {
+    $$('#tabs button').forEach(function (b) { b.addEventListener('click', function () { showView(b.dataset.view); }); });
+    $('#btn-refresh').addEventListener('click', function () { loadInit(false); });
+    $('#modal-close').addEventListener('click', closeModal);
+    $('#modal').addEventListener('click', function (e) { if (e.target.id === 'modal') closeModal(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('#modal').classList.contains('hidden')) closeModal(); });
+    $('#new-paynow').addEventListener('change', togglePayNow);
+    $('#btn-filter-clear').addEventListener('click', function () {
+      var f = $('form[data-form="filter"]'); f.reset(); loadTxns();
+    });
+    $('#btn-print').addEventListener('click', function () { window.print(); });
+
+    // ส่งฟอร์มทั้งหมดผ่านตัวจัดการกลาง
+    document.addEventListener('submit', function (e) {
+      var form = e.target;
+      var name = form.getAttribute('data-form');
+      if (!name || !FORM_HANDLERS[name]) return;
+      e.preventDefault();
+      if (!form.reportValidity()) return;
+      var btn = form.querySelector('button[type="submit"]');
+      FORM_HANDLERS[name](form, btn);
+    });
+
+    // ปุ่มจัดการรายการ (ตาราง / แดชบอร์ด / modal)
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-act]');
+      if (!b) return;
+      var act = b.getAttribute('data-act');
+      var holder = b.closest('[data-id]');
+      var id = holder ? holder.getAttribute('data-id') : '';
+      if (ACTIONS[act]) { e.preventDefault(); ACTIONS[act](id, b); }
+    });
+  }
+
+  var LOADERS = {
+    dashboard: function () { loadInit(false); },
+    txns: function () { loadTxns(); },
+    new: function () { resetNewForm(false); },
+    rounds: function () { loadRounds(); },
+    report: function () { loadReports(); },
+    audit: function () { loadAudit(); },
+    settings: function () { fillSettings(); }
+  };
+
+  function currentView() { var b = $('#tabs button.active'); return b ? b.dataset.view : 'dashboard'; }
+  function showView(name) {
+    $$('.view').forEach(function (v) { v.classList.toggle('hidden', v.id !== 'v-' + name); });
+    $$('#tabs button').forEach(function (b) { b.classList.toggle('active', b.dataset.view === name); });
+    if (LOADERS[name]) LOADERS[name]();
+    window.scrollTo(0, 0);
+  }
+
+  /** หลังบันทึกข้อมูล: โหลดข้อมูลหลักใหม่ แล้วโหลดหน้าปัจจุบัน */
+  async function afterChange() {
+    try {
+      var d = await call('getInitialData');
+      applyInit(d);
+      if (currentView() === 'dashboard') renderDashboard(d.dashboard);
+      else if (LOADERS[currentView()] && currentView() !== 'new' && currentView() !== 'report') LOADERS[currentView()]();
+    } catch (e) { toast(e.message, 'err'); }
+  }
+
+  // ================================================================
+  // แดชบอร์ด
+  // ================================================================
+  function renderDashboard(d) {
+    var el = $('#dash-body');
+    if (!d) { el.innerHTML = ''; return; }
+    if (!d.round) {
+      el.innerHTML = '<div class="alert warn">ยังไม่มีรอบเงินสดย่อยที่เปิดอยู่ — <a href="#" data-act="goto-rounds">ไปเปิดรอบใหม่</a></div>' +
+        (d.lastClosed ? '<div class="panel"><b>รอบล่าสุด ' + esc(d.lastClosed.RoundId) + '</b> ปิดเมื่อ ' + thDate(d.lastClosed.CloseDate) +
+          ' — ยอดนับจริงตอนปิด ' + money(d.lastClosed.ClosingCountedCash) + ' บาท</div>' : '');
+      return;
+    }
+    var s = d.summary, r = d.round, lc = s.lastCount;
+    var html = '<div class="cols2">';
+    html += '<div class="panel"><h4>ยอดเงิน — รอบ ' + esc(r.RoundId) + '</h4><dl class="kv">' +
+      '<dt>วันที่เริ่มรอบ</dt><dd>' + thDate(r.StartDate) + '</dd>' +
+      '<dt>ยอดเงินสดต้นรอบ</dt><dd>' + money(s.opening) + '</dd>' +
+      '<dt>เงินเติมเข้ากอง</dt><dd>' + money(s.topups) + '</dd>' +
+      '<dt>จ่ายทดรองให้พนักงาน</dt><dd>' + money(r2(s.paidOut + s.extraPaid)) + '</dd>' +
+      '<dt>เงินทอนที่รับคืน</dt><dd>' + money(s.changeIn) + '</dd>' +
+      '<dt><b>เงินสดในมือ (ตามระบบ)</b></dt><dd class="big ' + moneyCls(s.systemCash) + '">' + money(s.systemCash) + ' บาท</dd>' +
+      '<dt><b>เงินทดรองค้างเคลียร์</b></dt><dd class="big">' + money(s.openAdvanceAmount) + ' บาท (' + s.cnt.openAdvance + ' รายการ)</dd>' +
+      '<dt>ยอดใช้จ่ายจริงในรอบ</dt><dd>' + money(s.actualSpent) + ' บาท</dd>' +
+      '<dt>วงเงินเป้าหมาย</dt><dd>' + (d.target > 0 ? money(d.target) + ' บาท' : '<span class="muted">ยังไม่ตั้ง</span>') + '</dd>' +
+      '</dl></div>';
+    html += '<div class="panel"><h4>สถานะรายการ</h4><dl class="kv">' +
+      '<dt>รอจ่ายเงิน</dt><dd>' + s.cnt.pending + ' รายการ</dd>' +
+      '<dt>จ่ายแล้ว — รอซื้อ/รอส่งบิล</dt><dd>' + s.cnt.paid + ' รายการ</dd>' +
+      '<dt>ส่งบิลแล้ว — รอตรวจ/ปิด</dt><dd>' + s.cnt.billed + ' รายการ</dd>' +
+      '<dt>รวมจ่ายแล้วยังไม่ปิด</dt><dd><b>' + (s.cnt.paid + s.cnt.billed) + ' รายการ</b></dd>' +
+      '<dt>เอกสารยังไม่ครบ</dt><dd>' + s.cnt.docIncomplete + ' รายการ</dd>' +
+      '<dt>ปิดแล้ว / ยกเลิก</dt><dd>' + s.cnt.closed + ' / ' + s.cnt.cancelled + '</dd>' +
+      '<dt>นับเงินสดจริงล่าสุด</dt><dd>' + (lc ? thDate(lc.CountDate) + ' — ' + money(lc.CountedAmount) + ' บาท (ต่าง <span class="' + (Number(lc.Difference) ? 'neg' : 'pos') + '">' + money(lc.Difference) + '</span>)' : '<span class="muted">ยังไม่ได้นับ</span>') + '</dd>' +
+      '</dl></div></div>';
+    if (d.warnings.length) {
+      html += d.warnings.map(function (w) { return '<div class="alert ' + (w.level === 'warn' ? 'warn' : 'info') + '">' + esc(w.text) + '</div>'; }).join('');
+    } else {
+      html += '<div class="alert ok">ไม่มีรายการค้าง ยอดเงินเรียบร้อย</div>';
+    }
+    html += '<h3>รายการที่ยังไม่ปิด (' + d.openItems.length + ')</h3>';
+    html += d.openItems.length ? '<div class="tbl-wrap"><table class="tbl">' + txnTableHead(true) + '<tbody>' +
+      d.openItems.map(function (t) { return txnRow(t, true); }).join('') + '</tbody></table></div>' : '<div class="muted">ไม่มี</div>';
+    el.innerHTML = html;
+    d.openItems.forEach(function (t) { S.txnMap[t.TxnId] = t; });
+  }
+
+  // ================================================================
+  // ตารางรายการเบิก
+  // ================================================================
+  function txnTableHead(compact) {
+    return '<thead><tr><th>เลขที่</th><th>วันที่แจ้ง</th><th>ผู้ขอเบิก</th><th>รายละเอียด</th>' +
+      (compact ? '' : '<th>หมวด</th>') +
+      '<th class="r">ขอ</th><th class="r">จ่าย</th>' + (compact ? '<th>วันจ่าย</th>' : '') +
+      '<th class="r">ใช้จริง</th><th class="r">ทอน</th>' + (compact ? '<th class="r">ค้างเคลียร์</th>' : '<th class="r">ส่วนต่าง</th>') +
+      '<th>สถานะ</th><th>เอกสาร</th>' + (compact ? '' : '<th>ใบสำคัญ</th>') + '<th>จัดการ</th></tr></thead>';
+  }
+  function txnRow(t, compact) {
+    var ds = daysSince(t.PaidDate);
+    return '<tr data-id="' + esc(t.TxnId) + '">' +
+      '<td class="nowrap">' + esc(t.TxnId) + '</td>' +
+      '<td class="nowrap">' + thDate(t.RequestDate) + '</td>' +
+      '<td>' + esc(t.Requester) + '</td>' +
+      '<td class="desc">' + esc(t.Description) + (t.Note ? '<div class="muted small">' + esc(t.Note) + '</div>' : '') + '</td>' +
+      (compact ? '' : '<td>' + esc(t.Category) + '</td>') +
+      '<td class="r">' + money(t.RequestedAmount) + '</td>' +
+      '<td class="r">' + money(t.TotalPaid) + '</td>' +
+      (compact ? '<td class="nowrap">' + thDate(t.PaidDate) + (ds !== '' && t.PaidDate ? ' <span class="muted small">(' + ds + ' วัน)</span>' : '') + '</td>' : '') +
+      '<td class="r">' + money(t.ActualAmount) + '</td>' +
+      '<td class="r">' + money(t.ChangeReturned) + '</td>' +
+      (compact ? '<td class="r">' + (t.Outstanding ? money(t.Outstanding) : '-') + '</td>' : '<td class="r">' + diffCell(t) + '</td>') +
+      '<td>' + statusBadge(t.Status) + '</td>' +
+      '<td>' + docBadge(t.DocStatus) + '</td>' +
+      (compact ? '' : '<td>' + esc(t.VoucherNo) + '</td>') +
+      '<td class="act">' + actionButtons(t) + '</td></tr>';
+  }
+  function abtn(act, label, cls) { return '<button type="button" class="btn xs ' + (cls || '') + '" data-act="' + act + '">' + label + '</button> '; }
+  function actionButtons(t) {
+    var st = S.statuses, b = abtn('view', 'ดู');
+    if (t.Status === st.PENDING) b += abtn('pay', 'จ่ายเงิน', 'pri') + abtn('edit', 'แก้ไข') + abtn('cancel', 'ยกเลิก', 'danger');
+    else if (t.Status === st.PAID) b += abtn('bill', 'บันทึกบิล', 'pri') + abtn('edit', 'แก้ไข') + abtn('cancel', 'ยกเลิก', 'danger');
+    else if (t.Status === st.BILLED) b += abtn('close', 'ปิดรายการ', 'pri') + abtn('bill', 'แก้บิล') + abtn('edit', 'แก้ไข');
+    else if (t.Status === st.CLOSED) b += abtn('edit', 'แก้เอกสาร');
+    return b;
+  }
+
+  async function loadTxns() {
+    var f = formData($('form[data-form="filter"]'));
+    S.lastFilter = f;
+    setBusy(true);
+    try {
+      var res = await call('listTransactions', f);
+      S.txnMap = {};
+      res.rows.forEach(function (t) { S.txnMap[t.TxnId] = t; });
+      $('#txn-count').textContent = 'พบ ' + res.total + ' รายการ' + (res.total > res.rows.length ? ' (แสดง ' + res.rows.length + ' รายการล่าสุด)' : '');
+      $('#t-txns').innerHTML = txnTableHead(false) + '<tbody>' +
+        (res.rows.length ? res.rows.map(function (t) { return txnRow(t, false); }).join('') : '<tr><td colspan="14" class="muted">ไม่พบรายการ</td></tr>') + '</tbody>';
+    } catch (e) { toast(e.message, 'err'); }
+    finally { setBusy(false); }
+  }
+
+  // ================================================================
+  // Modal
+  // ================================================================
+  function openModal(title, bodyHtml, onSubmit, submitLabel, wide) {
+    $('#modal-title').textContent = title;
+    $('.modal-box').classList.toggle('wide', !!wide);
+    var body = $('#modal-body');
+    if (onSubmit) {
+      body.innerHTML = '<form class="form" id="mform" autocomplete="off" novalidate>' + bodyHtml +
+        '<div class="modal-foot"><button type="button" class="btn" data-act="modal-cancel">ยกเลิก</button>' +
+        '<button type="submit" class="btn pri">' + esc(submitLabel || 'บันทึก') + '</button></div></form>';
+      var form = $('#mform');
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!form.reportValidity()) return;
+        var btn = form.querySelector('button[type="submit"]');
+        run(btn, function () { return onSubmit(formData(form), form); });
+      });
+    } else {
+      body.innerHTML = bodyHtml;
+    }
+    $('#modal').classList.remove('hidden');
+    var first = body.querySelector('input:not([type=hidden]):not([readonly]),select,textarea');
+    if (first) setTimeout(function () { first.focus(); }, 50);
+    return $('#mform');
+  }
+  function closeModal() { $('#modal').classList.add('hidden'); $('#modal-body').innerHTML = ''; }
+
+  function fg(label, inner, full) { return '<div class="fg' + (full ? ' full' : '') + '"><label>' + label + '</label>' + inner + '</div>'; }
+  function inMoney(name, value, min, required) {
+    return '<input type="number" name="' + name + '" step="0.01" min="' + (min === undefined ? '0.01' : min) + '" inputmode="decimal"' +
+      (required === false ? '' : ' required') + ' value="' + esc(value === undefined || value === '' ? '' : value) + '">';
+  }
+  function inDate(name, value, required) { return '<input type="date" name="' + name + '"' + (required === false ? '' : ' required') + ' value="' + esc(value || '') + '">'; }
+  function inText(name, value, max, required, list) {
+    return '<input type="text" name="' + name + '" maxlength="' + (max || 500) + '"' + (required ? ' required' : '') + (list ? ' list="' + list + '"' : '') + ' value="' + esc(value || '') + '">';
+  }
+  function inArea(name, value, max, required) { return '<textarea name="' + name + '" maxlength="' + (max || 500) + '"' + (required ? ' required' : '') + '>' + esc(value || '') + '</textarea>'; }
+  function catSelect(current) {
+    var cats = S.settings.categories.slice();
+    var cur = String(current || '').trim();
+    if (cur && cats.indexOf(cur) < 0) cats.push(cur);
+    return '<select name="category" required>' + opt('', '-- เลือกหมวด --') + cats.map(function (c) { return opt(c, c, c === cur); }).join('') + '</select>';
+  }
+  function docSelect(current) {
+    var cur = String(current || '');
+    var base = cur.indexOf('อื่น ๆ') === 0 ? 'อื่น ๆ' : cur;
+    return '<select name="docStatus" required>' + opt('', '-- เลือก --') + S.docStatuses.map(function (d) { return opt(d, d, d === base); }).join('') + '</select>';
+  }
+  function docOtherValue(current) { var c = String(current || ''); return c.indexOf('อื่น ๆ: ') === 0 ? c.slice(7) : ''; }
+  function bindDocOther(form) {
+    var sel = form.elements.docStatus, box = form.querySelector('.docother');
+    var upd = function () { var on = sel.value === 'อื่น ๆ'; box.classList.toggle('hidden', !on); form.elements.docOther.required = on; };
+    sel.addEventListener('change', upd); upd();
+  }
+  function infoBox(t) {
+    return '<div class="infobox"><dl class="kv">' +
+      '<dt>เลขที่</dt><dd>' + esc(t.TxnId) + ' — ' + statusBadge(t.Status) + '</dd>' +
+      '<dt>ผู้ขอเบิก</dt><dd>' + esc(t.Requester) + '</dd>' +
+      '<dt>รายละเอียด</dt><dd>' + esc(t.Description) + '</dd>' +
+      '<dt>ขอเบิก</dt><dd>' + money(t.RequestedAmount) + ' บาท' + (t.PaidAmount !== '' ? ' | จ่ายแล้ว ' + money(t.PaidAmount) + ' บาท (' + thDate(t.PaidDate) + ')' : '') + '</dd>' +
+      '</dl></div>';
+  }
+  function getTxn(id) { var t = S.txnMap[id]; if (!t) { toast('ไม่พบข้อมูลรายการ กรุณารีเฟรช', 'err'); } return t; }
+
+  // ================================================================
+  // การกระทำกับรายการ
+  // ================================================================
+  var ACTIONS = {
+    'modal-cancel': function () { closeModal(); },
+    'goto-rounds': function () { showView('rounds'); },
+    view: function (id) { var t = getTxn(id); if (t) detailModal(t); },
+    pay: function (id) { var t = getTxn(id); if (t) payModal(t); },
+    bill: function (id) { var t = getTxn(id); if (t) billModal(t); },
+    edit: function (id) { var t = getTxn(id); if (t) editModal(t); },
+    cancel: function (id) { var t = getTxn(id); if (t) cancelModal(t); },
+    close: function (id, btn) { var t = getTxn(id); if (t) closeTxn(t, btn); },
+    'round-view': function (id) { roundDetailModal(id); },
+    'round-report': function (id) { showView('report'); $('#rep-round').value = id; },
+    'report-open': function (id, btn) { openSavedReport(id, btn); }
+  };
+
+  function payModal(t) {
+    var reqId = rid();
+    openModal('จ่ายเงินทดรอง — ' + t.TxnId,
+      infoBox(t) +
+      fg('จำนวนเงินที่จ่ายจริง (บาท) *', inMoney('paidAmount', t.RequestedAmount)) +
+      fg('วันที่จ่ายเงิน *', inDate('paidDate', S.today)),
+      async function (d) {
+        if (num(d.paidAmount) <= 0) throw new Error('จำนวนเงินที่จ่ายต้องมากกว่า 0');
+        await call('payTransaction', { txnId: t.TxnId, paidAmount: d.paidAmount, paidDate: d.paidDate, clientRequestId: reqId });
+        toast('บันทึกการจ่ายเงิน ' + t.TxnId + ' แล้ว');
+        closeModal(); afterChange();
+      }, 'บันทึกการจ่ายเงิน');
+  }
+
+  function billModal(t) {
+    var reqId = rid();
+    var paid = num(t.PaidAmount);
+    var form = openModal('บันทึกบิลและเงินทอน — ' + t.TxnId,
+      infoBox(t) +
+      fg('ยอดใช้จริงตามบิล (บาท) *', inMoney('actualAmount', t.ActualAmount, '0')) +
+      fg('เงินทอนที่คืน (บาท) *', inMoney('changeReturned', t.ChangeReturned, '0')) +
+      fg('จ่ายเพิ่มให้พนักงาน (บาท) — กรณีใช้เกินเงินที่เบิก', inMoney('extraPaid', t.ExtraPaid === '' ? 0 : t.ExtraPaid, '0', false)) +
+      fg('วันที่รับบิลและเงินทอน *', inDate('receivedDate', t.ReceivedDate || S.today)) +
+      '<div class="fg full"><div id="diffbox" class="diffbox"></div></div>' +
+      fg('หมายเหตุอธิบายส่วนต่าง <span id="diffreq" class="neg hidden">* (จำเป็น)</span>', inArea('diffNote', t.DiffNote, 500), true) +
+      fg('สถานะเอกสาร *', docSelect(t.DocStatus)) +
+      '<div class="fg docother hidden"><label>ระบุสถานะเอกสาร *</label>' + inText('docOther', docOtherValue(t.DocStatus), 100) + '</div>' +
+      fg('เลขที่ใบสำคัญจ่ายเงินสดย่อย (ถ้ามี)', inText('voucherNo', t.VoucherNo, 50)) +
+      fg('ตำแหน่ง/หมายเหตุเอกสารฉบับจริง', inText('docLocation', t.DocLocation, 300)) +
+      fg('หมายเหตุเพิ่มเติม', inText('note', t.Note, 500), true) +
+      '<div class="fg full"><label class="chk"><input type="checkbox" name="closeNow"> ตรวจแล้ว — ปิดรายการทันที</label></div>',
+      async function (d) {
+        var diff = r2(paid + num(d.extraPaid) - num(d.actualAmount) - num(d.changeReturned));
+        if (diff !== 0 && d.diffNote.length < 3) throw new Error('ยอดเงินไม่สมดุล (ต่าง ' + money(diff) + ' บาท) กรุณาระบุหมายเหตุอธิบายส่วนต่าง');
+        if (diff !== 0 && !confirm('ยอดเงินไม่สมดุล ต่าง ' + money(diff) + ' บาท\nยืนยันบันทึกพร้อมหมายเหตุส่วนต่างหรือไม่?')) return;
+        if (d.closeNow && d.docStatus !== 'ครบแล้ว' && !confirm('เอกสารยังไม่ครบ (' + d.docStatus + ')\nต้องการปิดรายการเลยหรือไม่?')) return;
+        var res = await call('recordBill', {
+          txnId: t.TxnId, actualAmount: d.actualAmount, changeReturned: d.changeReturned, extraPaid: d.extraPaid,
+          receivedDate: d.receivedDate, docStatus: d.docStatus, docOther: d.docOther, voucherNo: d.voucherNo,
+          docLocation: d.docLocation, diffNote: d.diffNote, note: d.note, closeNow: d.closeNow, clientRequestId: reqId
+        });
+        toast(t.TxnId + ' — ' + res.status);
+        closeModal(); afterChange();
+      }, 'บันทึกบิล');
+
+    var el = form.elements;
+    var touched = { change: el.changeReturned.value !== '', extra: num(el.extraPaid.value) !== 0 };
+    el.changeReturned.addEventListener('input', function () { touched.change = true; recalc(); });
+    el.extraPaid.addEventListener('input', function () { touched.extra = true; recalc(); });
+    el.actualAmount.addEventListener('input', function () {
+      if (el.actualAmount.value !== '') {
+        var a = num(el.actualAmount.value);
+        if (!touched.change) el.changeReturned.value = Math.max(0, r2(paid - a)).toFixed(2);
+        if (!touched.extra) el.extraPaid.value = Math.max(0, r2(a - paid)).toFixed(2);
+      }
+      recalc();
+    });
+    function recalc() {
+      var a = num(el.actualAmount.value), c = num(el.changeReturned.value), x = num(el.extraPaid.value);
+      var diff = r2(paid + x - a - c);
+      var box = $('#diffbox');
+      var line = 'จ่ายไป ' + money(paid) + (x ? ' + จ่ายเพิ่ม ' + money(x) : '') + ' | ใช้จริง ' + money(a) + ' + เงินทอน ' + money(c);
+      if (el.actualAmount.value === '') { box.className = 'diffbox alert info'; box.textContent = 'กรอกยอดใช้จริงเพื่อตรวจความสมดุล'; }
+      else if (diff === 0) { box.className = 'diffbox alert ok'; box.textContent = 'สมดุล ✓ — ' + line; }
+      else if (diff > 0) { box.className = 'diffbox alert err'; box.textContent = 'ไม่สมดุล: เงินขาด ' + money(diff) + ' บาท (ยังไม่ได้คืน/ไม่มีบิลรองรับ) — ' + line; }
+      else { box.className = 'diffbox alert err'; box.textContent = 'ไม่สมดุล: ได้รับเงินคืนเกิน ' + money(-diff) + ' บาท — ' + line; }
+      var need = el.actualAmount.value !== '' && diff !== 0;
+      $('#diffreq').classList.toggle('hidden', !need);
+      el.diffNote.required = need;
+    }
+    bindDocOther(form);
+    recalc();
+  }
+
+  function cancelModal(t) {
+    var reqId = rid();
+    var isPaid = t.Status === S.statuses.PAID;
+    openModal('ยกเลิกรายการ — ' + t.TxnId,
+      infoBox(t) +
+      (isPaid ? '<div class="fg full"><div class="alert warn">รายการนี้จ่ายเงินไปแล้ว กรุณาบันทึกเงินที่พนักงานคืนกลับมา</div></div>' +
+        fg('เงินที่ได้รับคืน (บาท) *', inMoney('refundAmount', t.PaidAmount, '0')) +
+        fg('วันที่รับเงินคืน *', inDate('refundDate', S.today)) : '') +
+      fg('เหตุผลการยกเลิก * (เก็บไว้ในประวัติ ไม่ลบข้อมูล)', inArea('reason', '', 500, true), true),
+      async function (d) {
+        if (d.reason.length < 3) throw new Error('กรุณาระบุเหตุผลการยกเลิกให้ชัดเจน');
+        if (isPaid && r2(num(d.refundAmount)) !== r2(num(t.TotalPaid)) &&
+          !confirm('เงินที่คืน (' + money(d.refundAmount) + ') ไม่เท่ากับเงินที่จ่าย (' + money(t.TotalPaid) + ')\nระบบจะบันทึกเป็นส่วนต่าง ยืนยันหรือไม่?')) return;
+        if (!confirm('ยืนยันยกเลิกรายการ ' + t.TxnId + ' ?')) return;
+        await call('cancelTransaction', { txnId: t.TxnId, reason: d.reason, refundAmount: d.refundAmount, refundDate: d.refundDate, clientRequestId: reqId });
+        toast('ยกเลิกรายการ ' + t.TxnId + ' แล้ว');
+        closeModal(); afterChange();
+      }, 'ยืนยันยกเลิก');
+  }
+
+  function editModal(t) {
+    var reqId = rid(), st = S.statuses, html = infoBox(t);
+    var early = t.Status === st.PENDING || t.Status === st.PAID;
+    if (early) {
+      html += fg('วันที่แจ้งขอเบิก *', inDate('requestDate', t.RequestDate)) +
+        fg('ชื่อพนักงานผู้ขอเบิก *', inText('requester', t.Requester, 100, true, 'dl-requesters')) +
+        fg('รายละเอียด *', inArea('description', t.Description, 500, true), true) +
+        fg('หมวด *', catSelect(t.Category)) +
+        fg('จำนวนเงินที่ขอ (บาท) *', inMoney('requestedAmount', t.RequestedAmount)) +
+        fg('หมายเหตุ', inText('note', t.Note, 500), true);
+      if (t.Status === st.PAID) {
+        html += fg('จำนวนเงินที่จ่ายจริง (บาท) *', inMoney('paidAmount', t.PaidAmount)) + fg('วันที่จ่ายเงิน *', inDate('paidDate', t.PaidDate));
+      }
+    } else {
+      html += fg('รายละเอียด *', inArea('description', t.Description, 500, true), true) +
+        fg('หมวด *', catSelect(t.Category)) +
+        fg('สถานะเอกสาร *', docSelect(t.DocStatus)) +
+        '<div class="fg docother hidden"><label>ระบุสถานะเอกสาร *</label>' + inText('docOther', docOtherValue(t.DocStatus), 100) + '</div>' +
+        fg('เลขที่ใบสำคัญจ่าย', inText('voucherNo', t.VoucherNo, 50)) +
+        fg('ตำแหน่ง/หมายเหตุเอกสารฉบับจริง', inText('docLocation', t.DocLocation, 300), true) +
+        fg('หมายเหตุ', inText('note', t.Note, 500), true) +
+        '<div class="fg full muted small">ยอดเงินของรายการที่ส่งบิลแล้ว ให้แก้ด้วยปุ่ม "แก้บิล" (ทำได้ก่อนปิดรายการ)</div>';
+    }
+    var form = openModal((early ? 'แก้ไขรายการ — ' : 'แก้ไขข้อมูลเอกสาร — ') + t.TxnId, html, async function (d) {
+      if (early && num(d.requestedAmount) <= 0) throw new Error('จำนวนเงินที่ขอต้องมากกว่า 0');
+      d.txnId = t.TxnId; d.clientRequestId = reqId;
+      await call('updateTransaction', d);
+      toast('แก้ไข ' + t.TxnId + ' แล้ว');
+      closeModal(); afterChange();
+    }, 'บันทึกการแก้ไข');
+    if (!early) bindDocOther(form);
+  }
+
+  async function closeTxn(t, btn) {
+    var msg = 'ปิดรายการ ' + t.TxnId + ' ?';
+    if (t.DocStatus !== 'ครบแล้ว') msg += '\n\n⚠ เอกสารยังไม่ครบ: ' + t.DocStatus;
+    if (Number(t.Difference)) msg += '\n⚠ ยอดเงินไม่สมดุล ต่าง ' + money(t.Difference) + ' บาท (หมายเหตุ: ' + t.DiffNote + ')';
+    if (!confirm(msg)) return;
+    await run(btn, async function () {
+      await call('closeTransaction', { txnId: t.TxnId, clientRequestId: rid() });
+      toast('ปิดรายการ ' + t.TxnId + ' แล้ว');
+      afterChange();
+    });
+  }
+
+  async function detailModal(t) {
+    var rows = [
+      ['เลขที่รายการ', esc(t.TxnId)], ['รอบ', esc(t.RoundId)], ['สถานะ', statusBadge(t.Status)],
+      ['วันที่แจ้งขอเบิก', thDate(t.RequestDate)], ['ผู้ขอเบิก', esc(t.Requester)], ['รายละเอียด', esc(t.Description)],
+      ['หมวด', esc(t.Category)], ['จำนวนเงินที่ขอ', money(t.RequestedAmount)], ['จ่ายเงินจริง', money(t.PaidAmount)],
+      ['วันที่จ่ายเงิน', thDate(t.PaidDate)], ['จ่ายเพิ่ม', money(t.ExtraPaid)], ['ยอดใช้จริงตามบิล', money(t.ActualAmount)],
+      ['เงินทอนที่คืน', money(t.ChangeReturned)], ['วันที่รับบิล/เงินทอน', thDate(t.ReceivedDate)],
+      ['ส่วนต่าง', diffCell(t)], ['หมายเหตุส่วนต่าง', esc(t.DiffNote) || '-'], ['ค้างเคลียร์', t.Outstanding ? money(t.Outstanding) : '-'],
+      ['สถานะเอกสาร', docBadge(t.DocStatus)], ['เลขที่ใบสำคัญจ่าย', esc(t.VoucherNo) || '-'], ['ตำแหน่งเอกสาร', esc(t.DocLocation) || '-'],
+      ['หมายเหตุ', esc(t.Note) || '-'], ['เหตุผลยกเลิก', esc(t.CancelReason) || '-'],
+      ['สร้างเมื่อ', thDate(t.CreatedAt) + ' โดย ' + esc(t.CreatedBy)], ['แก้ไขล่าสุด', thDate(t.UpdatedAt) + ' โดย ' + esc(t.UpdatedBy)]
+    ];
+    openModal('รายละเอียด ' + t.TxnId,
+      '<dl class="kv">' + rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('') + '</dl>' +
+      '<h3>ประวัติของรายการนี้</h3><div id="detail-audit" class="muted">กำลังโหลด...</div>', null, null, true);
+    try {
+      var res = await call('getAuditLog', { q: t.TxnId });
+      var box = $('#detail-audit');
+      if (box) box.outerHTML = '<div class="tbl-wrap"><table class="tbl">' + auditHead() + '<tbody>' + res.rows.map(auditRow).join('') + '</tbody></table></div>';
+    } catch (e) { var b = $('#detail-audit'); if (b) b.textContent = e.message; }
+  }
+
+  // ================================================================
+  // บันทึกคำขอใหม่
+  // ================================================================
+  function togglePayNow() {
+    var on = $('#new-paynow').checked;
+    var f = $('form[data-form="new"]');
+    $$('.paynow', f).forEach(function (el) { el.classList.toggle('hidden', !on); });
+    f.elements.paidAmount.required = on;
+    f.elements.paidDate.required = on;
+    if (on) {
+      if (!f.elements.paidAmount.value) f.elements.paidAmount.value = f.elements.requestedAmount.value;
+      if (!f.elements.paidDate.value) f.elements.paidDate.value = S.today;
+    }
+  }
+  function resetNewForm(force) {
+    var f = $('form[data-form="new"]');
+    if (force) f.reset();
+    if (!f.dataset.rid || force) f.dataset.rid = rid();
+    if (!f.elements.requestDate.value) f.elements.requestDate.value = S.today;
+    togglePayNow();
+  }
+
+  // ================================================================
+  // ตัวจัดการฟอร์ม
+  // ================================================================
+  var FORM_HANDLERS = {
+    filter: function () { loadTxns(); },
+
+    new: function (form, btn) {
+      var d = formData(form);
+      run(btn, async function () {
+        if (num(d.requestedAmount) <= 0) throw new Error('จำนวนเงินที่ขอต้องมากกว่า 0');
+        if (d.payNow && num(d.paidAmount) <= 0) throw new Error('จำนวนเงินที่จ่ายต้องมากกว่า 0');
+        d.clientRequestId = form.dataset.rid;
+        var res = await call('createTransaction', d);
+        toast('บันทึกคำขอ ' + res.txnId + ' แล้ว (' + res.status + ')');
+        resetNewForm(true);
+        afterChange();
+      });
+    },
+
+    topup: function (form, btn) {
+      var d = formData(form);
+      run(btn, async function () {
+        if (num(d.amount) <= 0) throw new Error('จำนวนเงินที่เติมต้องมากกว่า 0');
+        if (!confirm('ยืนยันเติมเงินเข้ากอง ' + money(d.amount) + ' บาท ?')) return;
+        d.clientRequestId = form.dataset.rid;
+        var res = await call('addTopup', d);
+        toast('บันทึกการเติมเงิน ' + res.topupId + ' แล้ว');
+        afterChange();
+      });
+    },
+
+    count: function (form, btn) {
+      var d = formData(form);
+      run(btn, async function () {
+        d.clientRequestId = form.dataset.rid;
+        var res = await call('addCashCount', d);
+        toast('บันทึกการนับเงินแล้ว — ' + (res.diff === 0 ? 'ตรงกับยอดตามระบบ' : 'ต่าง ' + money(res.diff) + ' บาท'), res.diff === 0 ? '' : 'err');
+        afterChange();
+      });
+    },
+
+    closeRound: function (form, btn) {
+      var d = formData(form);
+      run(btn, async function () {
+        if (!confirm('ยืนยันปิดรอบ ' + (S.openRound ? S.openRound.RoundId : '') + ' ?\nหลังปิดรอบจะบันทึกรายการในรอบนี้เพิ่มไม่ได้')) return;
+        d.clientRequestId = form.dataset.rid;
+        var res = await call('closeRound', d);
+        toast('ปิดรอบ ' + res.roundId + ' แล้ว');
+        afterChange();
+      });
+    },
+
+    openRound: function (form, btn) {
+      var d = formData(form);
+      run(btn, async function () {
+        if (!confirm('ยืนยันเปิดรอบใหม่ ยอดต้นรอบ ' + money(d.openingBalance) + ' บาท ?')) return;
+        d.clientRequestId = form.dataset.rid;
+        var res = await call('openRound', d);
+        toast('เปิดรอบ ' + res.roundId + ' แล้ว');
+        afterChange();
+      });
+    },
+
+    report: function (form, btn) {
+      var d = formData(form);
+      run(btn, async function () {
+        var r = await call('getReportPreview', d);
+        S.report = { params: d, preview: r };
+        renderReportConfirm(r);
+        $('#rep-doc').innerHTML = '';
+        $('#rep-actions').classList.add('hidden');
+      });
+    },
+
+    reportConfirm: function (form, btn) {
+      var d = formData(form);
+      run(btn, async function () {
+        if (!d.confirmed) throw new Error('กรุณาติ๊กยืนยันจำนวนเงินที่ขอเติม');
+        if (d.requestedTopup === '' || num(d.requestedTopup) < 0) throw new Error('จำนวนเงินที่ขอเติมต้องไม่ติดลบ');
+        var p = S.report.params;
+        var r = await call('createReport', {
+          roundId: p.roundId, fromDate: p.fromDate, toDate: p.toDate, requestedTopup: d.requestedTopup,
+          noteToManager: d.noteToManager, confirmed: true, clientRequestId: form.dataset.rid
+        });
+        toast('สร้างรายงาน ' + r.reportId + ' แล้ว');
+        $('#rep-confirm').innerHTML = '';
+        showReport(r);
+        loadReports();
+      });
+    },
+
+    audit: function () { loadAudit(); },
+
+    settings: function (form, btn) {
+      var d = formData(form);
+      run(btn, async function () {
+        var res = await call('saveSettings', d);
+        S.settings = res;
+        toast('บันทึกการตั้งค่าแล้ว');
+        afterChange();
+        fillSettings();
+      });
+    }
+  };
+
+  // ================================================================
+  // รอบเงินสดย่อย
+  // ================================================================
+  async function loadRounds() {
+    setBusy(true);
+    try { var d = await call('getRoundsPage'); S.roundsPage = d; renderRounds(d); }
+    catch (e) { toast(e.message, 'err'); }
+    finally { setBusy(false); }
+  }
+
+  function renderRounds(d) {
+    var el = $('#round-body'), html = '';
+    if (d.openRound) {
+      var r = d.openRound, s = d.summary;
+      html += '<div class="panel"><h4>รอบปัจจุบัน ' + esc(r.RoundId) + ' — เริ่ม ' + thDate(r.StartDate) + (r.StartNote ? ' <span class="muted">(' + esc(r.StartNote) + ')</span>' : '') + '</h4>' +
+        '<dl class="kv">' +
+        '<dt>ยอดเงินสดต้นรอบ</dt><dd>' + money(s.opening) + '</dd>' +
+        '<dt>+ เงินเติมเข้ากอง</dt><dd>' + money(s.topups) + '</dd>' +
+        '<dt>− จ่ายทดรองให้พนักงาน (รวมจ่ายเพิ่ม)</dt><dd>' + money(r2(s.paidOut + s.extraPaid)) + '</dd>' +
+        '<dt>+ เงินทอนที่รับคืน</dt><dd>' + money(s.changeIn) + '</dd>' +
+        '<dt><b>= เงินสดในมือตามระบบ</b></dt><dd class="big">' + money(s.systemCash) + ' บาท</dd>' +
+        '<dt>เงินทดรองค้างเคลียร์</dt><dd>' + money(s.openAdvanceAmount) + ' บาท (' + s.cnt.openAdvance + ' รายการ)</dd>' +
+        '<dt>ยอดใช้จ่ายจริง</dt><dd>' + money(s.actualSpent) + ' บาท</dd>' +
+        '</dl></div>';
+
+      html += '<div class="cols">';
+      html += '<form data-form="topup" class="panel form" autocomplete="off" data-rid="' + rid() + '"><h4 class="fg full">เติมเงินเข้ากอง</h4>' +
+        fg('วันที่เติม *', inDate('topupDate', d.today)) + fg('จำนวนเงิน (บาท) *', inMoney('amount', '')) +
+        fg('หมายเหตุ', inText('note', '', 500), true) +
+        '<div class="fg full btns"><button type="submit" class="btn pri">บันทึกการเติมเงิน</button></div></form>';
+      html += '<form data-form="count" class="panel form" autocomplete="off" data-rid="' + rid() + '"><h4 class="fg full">นับเงินสดจริง</h4>' +
+        fg('วันที่นับ *', inDate('countDate', d.today)) + fg('ยอดที่นับได้ (บาท) *', inMoney('countedAmount', '', '0')) +
+        '<div class="fg full"><div class="diffbox alert info" data-diff-for="count">ยอดตามระบบ ' + money(s.systemCash) + ' บาท</div></div>' +
+        fg('หมายเหตุ (จำเป็นถ้ายอดไม่ตรง)', inText('note', '', 500), true) +
+        '<div class="fg full btns"><button type="submit" class="btn pri">บันทึกการนับเงิน</button></div></form>';
+      var blocked = d.openAdvanceIds.length;
+      html += '<form data-form="closeRound" class="panel form" autocomplete="off" data-rid="' + rid() + '"><h4 class="fg full">ปิดรอบ</h4>' +
+        (blocked ? '<div class="fg full alert warn">ยังมีเงินทดรองค้างเคลียร์ ' + blocked + ' รายการ (' + esc(d.openAdvanceIds.slice(0, 8).join(', ')) + ') ต้องปิดหรือยกเลิกก่อนปิดรอบ</div>' : '') +
+        fg('วันที่ปิดรอบ *', inDate('closeDate', d.today)) + fg('ยอดเงินสดที่นับได้ (บาท) *', inMoney('countedAmount', '', '0')) +
+        '<div class="fg full"><div class="diffbox alert info" data-diff-for="closeRound">ยอดตามระบบ ' + money(s.systemCash) + ' บาท</div></div>' +
+        fg('หมายเหตุ (จำเป็นถ้ายอดไม่ตรง)', inText('note', '', 500), true) +
+        '<div class="fg full btns"><button type="submit" class="btn danger"' + (blocked ? ' disabled' : '') + '>ปิดรอบ</button></div></form>';
+      html += '</div>';
+
+      html += '<div class="cols2"><div><h3>การเติมเงินในรอบนี้</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>เลขที่</th><th>วันที่</th><th class="r">จำนวนเงิน</th><th>หมายเหตุ</th><th>ผู้บันทึก</th></tr></thead><tbody>' +
+        (d.topups.length ? d.topups.map(function (t) {
+          return '<tr><td>' + esc(t.TopupId) + '</td><td>' + thDate(t.TopupDate) + '</td><td class="r">' + money(t.Amount) + '</td><td>' + esc(t.Note) + '</td><td class="small">' + esc(t.CreatedBy) + '</td></tr>';
+        }).join('') : '<tr><td colspan="5" class="muted">ยังไม่มี</td></tr>') + '</tbody></table></div></div>';
+      html += '<div><h3>การนับเงินสดในรอบนี้</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>เลขที่</th><th>วันที่นับ</th><th class="r">นับได้</th><th class="r">ตามระบบ</th><th class="r">ส่วนต่าง</th><th>หมายเหตุ</th></tr></thead><tbody>' +
+        (d.counts.length ? d.counts.map(function (c) {
+          return '<tr><td>' + esc(c.CountId) + '</td><td>' + thDate(c.CountDate) + '</td><td class="r">' + money(c.CountedAmount) + '</td><td class="r">' + money(c.SystemBalance) + '</td><td class="r ' + (Number(c.Difference) ? 'neg' : 'pos') + '">' + money(c.Difference) + '</td><td>' + esc(c.Note) + '</td></tr>';
+        }).join('') : '<tr><td colspan="6" class="muted">ยังไม่มี</td></tr>') + '</tbody></table></div></div></div>';
+    } else {
+      var lc = d.lastClosed;
+      html += '<div class="alert info">ยังไม่มีรอบที่เปิดอยู่ — เปิดรอบใหม่เพื่อเริ่มบันทึกรายการ' +
+        (d.pendingCarry ? ' (รายการ "รอจ่ายเงิน" ' + d.pendingCarry + ' รายการจากรอบก่อน จะถูกย้ายมารอบใหม่อัตโนมัติ)' : '') + '</div>';
+      html += '<form data-form="openRound" class="panel form" autocomplete="off" style="max-width:640px" data-rid="' + rid() + '"><h4 class="fg full">เปิดรอบใหม่</h4>' +
+        fg('วันที่เริ่มรอบ *', inDate('startDate', d.today)) +
+        fg('ยอดเงินสดต้นรอบ (บาท) *', inMoney('openingBalance', lc ? lc.ClosingCountedCash : '', '0')) +
+        (lc ? '<div class="fg full muted small">ยอดนับจริงตอนปิดรอบ ' + esc(lc.RoundId) + ' = ' + money(lc.ClosingCountedCash) + ' บาท (ใส่เป็นค่าเริ่มต้นให้แล้ว แก้ได้ถ้ามีการเติมเงินก่อนเปิดรอบ)</div>' : '') +
+        fg('หมายเหตุ', inText('note', '', 500), true) +
+        '<div class="fg full btns"><button type="submit" class="btn pri">เปิดรอบใหม่</button></div></form>';
+    }
+    el.innerHTML = html;
+
+    // แสดงส่วนต่างทันทีขณะพิมพ์ยอดนับ
+    if (d.openRound) {
+      $$('[data-diff-for]', el).forEach(function (box) {
+        var form = box.closest('form'), inp = form.elements.countedAmount, sys = d.summary.systemCash;
+        inp.addEventListener('input', function () {
+          if (inp.value === '') { box.className = 'diffbox alert info'; box.textContent = 'ยอดตามระบบ ' + money(sys) + ' บาท'; return; }
+          var diff = r2(num(inp.value) - sys);
+          box.className = 'diffbox alert ' + (diff === 0 ? 'ok' : 'err');
+          box.textContent = 'ยอดตามระบบ ' + money(sys) + ' | นับได้ ' + money(inp.value) + ' | ' + (diff === 0 ? 'ตรงกัน ✓' : 'ต่าง ' + money(diff) + ' บาท');
+          form.elements.note.required = diff !== 0;
+        });
+      });
+    }
+
+    $('#t-rounds').innerHTML = '<thead><tr><th>รอบ</th><th>เริ่ม</th><th>ปิด</th><th class="r">ต้นรอบ</th><th class="r">ยอดระบบตอนปิด</th><th class="r">นับจริงตอนปิด</th><th class="r">ส่วนต่าง</th><th>สถานะ</th><th>หมายเหตุ</th><th></th></tr></thead><tbody>' +
+      (d.rounds.length ? d.rounds.map(function (r) {
+        return '<tr data-id="' + esc(r.RoundId) + '"><td>' + esc(r.RoundId) + '</td><td>' + thDate(r.StartDate) + '</td><td>' + (r.CloseDate ? thDate(r.CloseDate) : '-') + '</td>' +
+          '<td class="r">' + money(r.OpeningBalance) + '</td><td class="r">' + money(r.ClosingSystemBalance) + '</td><td class="r">' + money(r.ClosingCountedCash) + '</td>' +
+          '<td class="r ' + (Number(r.ClosingDifference) ? 'neg' : '') + '">' + money(r.ClosingDifference) + '</td><td>' + esc(r.Status) + '</td>' +
+          '<td class="small">' + esc([r.StartNote, r.CloseNote].filter(Boolean).join(' / ')) + '</td>' +
+          '<td class="act">' + abtn('round-view', 'ดู') + abtn('round-report', 'รายงาน') + '</td></tr>';
+      }).join('') : '<tr><td colspan="10" class="muted">ยังไม่มีรอบ</td></tr>') + '</tbody>';
+  }
+
+  async function roundDetailModal(roundId) {
+    setBusy(true);
+    try {
+      var d = await call('getRoundDetail', roundId);
+      var s = d.summary, r = d.round;
+      d.txns.forEach(function (t) { S.txnMap[t.TxnId] = t; });
+      openModal('รอบ ' + r.RoundId,
+        '<dl class="kv"><dt>ช่วงเวลา</dt><dd>' + thDate(r.StartDate) + ' – ' + (r.CloseDate ? thDate(r.CloseDate) : 'ปัจจุบัน') + ' (' + esc(r.Status) + ')</dd>' +
+        '<dt>ต้นรอบ / เติม</dt><dd>' + money(s.opening) + ' / ' + money(s.topups) + '</dd>' +
+        '<dt>เงินสดตามระบบ</dt><dd>' + money(s.systemCash) + '</dd><dt>ยอดใช้จ่ายจริง</dt><dd>' + money(s.actualSpent) + '</dd>' +
+        '<dt>นับจริงตอนปิด</dt><dd>' + money(r.ClosingCountedCash) + ' (ต่าง ' + money(r.ClosingDifference) + ')</dd></dl>' +
+        '<h3>รายการ (' + d.txns.length + ')</h3><div class="tbl-wrap"><table class="tbl">' + txnTableHead(false) + '<tbody>' +
+        d.txns.map(function (t) { return txnRow(t, false); }).join('') + '</tbody></table></div>', null, null, true);
+    } catch (e) { toast(e.message, 'err'); }
+    finally { setBusy(false); }
+  }
+
+  // ================================================================
+  // รายงานขอเติมเงิน
+  // ================================================================
+  function renderReportConfirm(r) {
+    var html = '<form data-form="reportConfirm" class="panel form" autocomplete="off" style="max-width:820px" data-rid="' + rid() + '">' +
+      '<h4 class="fg full">ยืนยันยอดขอเติม — รอบ ' + esc(r.round.RoundId) + ' (' + thDate(r.from) + ' – ' + thDate(r.to) + ')</h4>' +
+      '<div class="fg full"><dl class="kv">' +
+      '<dt>ยอดเงินสดต้นช่วง</dt><dd>' + money(r.opening) + '</dd>' +
+      '<dt>เติมเงินระหว่างช่วง</dt><dd>' + money(r.topupTotal) + '</dd>' +
+      '<dt>ยอดใช้จ่ายจริงรวม</dt><dd>' + money(r.totals.actual) + ' (' + r.items.length + ' รายการ)</dd>' +
+      '<dt>เงินสดตามระบบ ณ ' + thDate(r.to) + '</dt><dd>' + money(r.systemCash) + '</dd>' +
+      '<dt>ยอดเงินสดที่นับได้จริง</dt><dd>' + (r.count ? money(r.count.CountedAmount) + ' (' + thDate(r.count.CountDate) + ')' : '<span class="muted">ยังไม่มี</span>') + '</dd>' +
+      '<dt>วงเงินเป้าหมาย</dt><dd>' + (r.target > 0 ? money(r.target) : '<span class="muted">ยังไม่ตั้ง</span>') + '</dd>' +
+      '<dt><b>ยอดแนะนำให้เติม</b></dt><dd class="big">' + money(r.suggested) + ' บาท <span class="muted small">(วงเงินเป้าหมาย − ' + esc(r.cashBaseLabel) + ')</span></dd>' +
+      '</dl></div>' +
+      (r.warnings.length ? '<div class="fg full">' + r.warnings.map(function (w) { return '<div class="alert warn">⚠ ' + esc(w) + '</div>'; }).join('') + '</div>' : '') +
+      fg('จำนวนเงินที่ขอเติม (บาท) * — แก้ไขได้', inMoney('requestedTopup', r.suggested.toFixed(2), '0')) +
+      '<div class="fg"></div>' +
+      fg('หมายเหตุสำหรับหัวหน้า', inArea('noteToManager', '', 1000), true) +
+      '<div class="fg full"><label class="chk"><input type="checkbox" name="confirmed" required> ยืนยันจำนวนเงินที่ขอเติมถูกต้อง</label></div>' +
+      '<div class="fg full btns"><button type="submit" class="btn pri">สร้างรายงาน</button></div></form>';
+    $('#rep-confirm').innerHTML = html;
+  }
+
+  function showReport(r) {
+    $('#rep-doc').innerHTML = reportHtml(r);
+    $('#rep-actions').classList.remove('hidden');
+    $('#rep-doc').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function reportHtml(r) {
+    var itemRows = r.items.map(function (t, i) {
+      return '<tr><td class="r">' + (i + 1) + '</td><td class="nowrap">' + thDate(t.PaidDate) + '</td><td class="nowrap">' + esc(t.TxnId) + '</td><td>' + esc(t.Requester) + '</td>' +
+        '<td>' + esc(t.Description) + (t.Status === S.statuses.CANCELLED ? ' <i>(ยกเลิก)</i>' : '') + '</td>' +
+        '<td class="r">' + money(t.TotalPaid) + '</td><td class="r">' + money(t.ActualAmount) + '</td><td class="r">' + money(t.ChangeReturned) + '</td>' +
+        '<td>' + esc(t.DocStatus || (t.Status === S.statuses.PAID ? 'รอบิล' : '-')) + (t.VoucherNo ? '<br><span class="small">' + esc(t.VoucherNo) + '</span>' : '') + '</td></tr>';
+    }).join('');
+    var c = r.count;
+    var html = '<div class="report">' +
+      '<h1>รายงานขอเติมเงินสดย่อย</h1>' +
+      '<div class="sub"><b>' + esc(r.companyName) + '</b><br>รอบ ' + esc(r.round.RoundId) + ' | ช่วงวันที่ ' + thDate(r.from) + ' – ' + thDate(r.to) +
+      (r.reportId ? ' | เลขที่รายงาน ' + esc(r.reportId) : '') + '</div>' +
+      (r.recomputed ? '<div class="alert info small">ตัวเลขในรายงานนี้คำนวณใหม่จากข้อมูลปัจจุบัน (สร้างครั้งแรก ' + thDate(r.createdAt) + ')</div>' : '') +
+      (r.warnings.length ? r.warnings.map(function (w) { return '<div class="alert warn">⚠ ' + esc(w) + '</div>'; }).join('') : '') +
+      '<h4>สรุปยอดเงิน</h4><table class="tbl sumtbl"><tbody>' +
+      '<tr><td>ยอดเงินสดต้นรอบ/ต้นช่วง</td><td class="r">' + money(r.opening) + '</td></tr>' +
+      '<tr><td>ยอดเติมเงินระหว่างรอบ' + (r.topupList.length ? ' (' + r.topupList.map(function (t) { return thDate(t.TopupDate) + ': ' + money(t.Amount); }).join(', ') + ')' : '') + '</td><td class="r">' + money(r.topupTotal) + '</td></tr>' +
+      '<tr><td>เงินจ่ายทดรองรวม</td><td class="r">' + money(r.totals.paid) + '</td></tr>' +
+      '<tr><td>เงินทอนรับคืนรวม</td><td class="r">' + money(r.totals.change) + '</td></tr>' +
+      '<tr><td><b>ยอดใช้จ่ายจริงรวม</b></td><td class="r"><b>' + money(r.totals.actual) + '</b></td></tr>' +
+      '<tr><td><b>ยอดเงินสดคงเหลือตามระบบ</b> ณ ' + thDate(r.to) + '</td><td class="r"><b>' + money(r.systemCash) + '</b></td></tr>' +
+      '<tr><td>ยอดเงินสดที่นับได้จริง' + (c ? ' (นับเมื่อ ' + thDate(c.CountDate) + ')' : '') + '</td><td class="r">' + (c ? money(c.CountedAmount) : 'ยังไม่ได้นับ') + '</td></tr>' +
+      '<tr><td>ส่วนต่าง (นับจริง − ตามระบบ ณ วันที่นับ)' + (c && c.Note ? '<br><span class="small">' + esc(c.Note) + '</span>' : '') + '</td><td class="r ' + (c && Number(c.Difference) ? 'neg' : '') + '">' + (c ? money(c.Difference) : '-') + '</td></tr>' +
+      '<tr><td>เงินทดรองที่ยังไม่ปิด</td><td class="r">' + money(r.openAdvTotal) + '</td></tr>' +
+      '<tr><td>วงเงินสดย่อยเป้าหมาย</td><td class="r">' + (r.target > 0 ? money(r.target) : '-') + '</td></tr>' +
+      '<tr><td>ยอดแนะนำให้เติม (เป้าหมาย − ' + esc(r.cashBaseLabel) + ')</td><td class="r">' + money(r.suggested) + '</td></tr>' +
+      '</tbody></table>' +
+      (r.requestedTopup !== undefined ? '<div class="request">จำนวนเงินที่ขอเติม: <b>' + money(r.requestedTopup) + ' บาท</b></div>' : '') +
+      (r.noteToManager ? '<div><b>หมายเหตุสำหรับหัวหน้า:</b> ' + esc(r.noteToManager).replace(/\n/g, '<br>') + '</div>' : '') +
+      '<h4>รายการใช้จ่าย (' + r.items.length + ' รายการ)</h4>' +
+      '<table class="tbl"><thead><tr><th class="r">#</th><th>วันที่จ่าย</th><th>เลขที่</th><th>ผู้ขอเบิก</th><th>รายละเอียด</th><th class="r">จ่าย</th><th class="r">ใช้จริง</th><th class="r">ทอน</th><th>เอกสาร</th></tr></thead>' +
+      '<tbody>' + (itemRows || '<tr><td colspan="9" class="muted">ไม่มีรายการ</td></tr>') + '</tbody>' +
+      '<tfoot><tr><td colspan="5" class="r">รวม</td><td class="r">' + money(r.totals.paid) + '</td><td class="r">' + money(r.totals.actual) + '</td><td class="r">' + money(r.totals.change) + '</td><td></td></tr></tfoot></table>';
+    if (r.pendingDocs.length) {
+      html += '<h4>รายการที่ยังรอบิล / เอกสารไม่ครบ (' + r.pendingDocs.length + ')</h4><table class="tbl"><thead><tr><th>เลขที่</th><th>ผู้ขอเบิก</th><th>รายละเอียด</th><th>สถานะ</th><th>เอกสาร</th><th>ตำแหน่งเอกสาร</th></tr></thead><tbody>' +
+        r.pendingDocs.map(function (t) {
+          return '<tr><td>' + esc(t.TxnId) + '</td><td>' + esc(t.Requester) + '</td><td>' + esc(t.Description) + '</td><td>' + esc(t.Status) + '</td><td>' + esc(t.DocStatus || 'รอบิล') + '</td><td>' + esc(t.DocLocation) + '</td></tr>';
+        }).join('') + '</tbody></table>';
+    }
+    if (r.openAdvances.length) {
+      html += '<h4>รายการเงินทดรองที่ยังไม่ปิด (' + r.openAdvances.length + ')</h4><table class="tbl"><thead><tr><th>เลขที่</th><th>วันที่จ่าย</th><th>ผู้ขอเบิก</th><th>รายละเอียด</th><th class="r">จ่าย</th><th class="r">คืนแล้ว</th><th class="r">ค้างเคลียร์</th></tr></thead><tbody>' +
+        r.openAdvances.map(function (t) {
+          return '<tr><td>' + esc(t.TxnId) + '</td><td>' + thDate(t.PaidDate) + '</td><td>' + esc(t.Requester) + '</td><td>' + esc(t.Description) + '</td><td class="r">' + money(t.TotalPaid) + '</td><td class="r">' + money(t.ChangeReturned) + '</td><td class="r">' + money(t.Outstanding) + '</td></tr>';
+        }).join('') + '</tbody><tfoot><tr><td colspan="6" class="r">รวมค้างเคลียร์</td><td class="r">' + money(r.openAdvTotal) + '</td></tr></tfoot></table>';
+    }
+    html += '<div class="sign"><div>ลงชื่อ ..................................... ผู้จัดทำ<br>(' + esc(r.custodianName || '.....................................') + ')<br>วันที่ ........./........./.........</div>' +
+      '<div>ลงชื่อ ..................................... ผู้ตรวจสอบ<br>(.....................................)<br>วันที่ ........./........./.........</div></div>' +
+      '<div class="muted small" style="margin-top:10px">พิมพ์จากระบบเงินสดย่อย เมื่อ ' + thDate(r.generatedAt) + '</div></div>';
+    return html;
+  }
+
+  async function loadReports() {
+    try {
+      var rows = await call('listReports');
+      $('#t-reports').innerHTML = '<thead><tr><th>เลขที่</th><th>รอบ</th><th>ช่วงวันที่</th><th class="r">ยอดแนะนำ</th><th class="r">ขอเติม</th><th>หมายเหตุ</th><th>สร้างเมื่อ</th><th></th></tr></thead><tbody>' +
+        (rows.length ? rows.map(function (r) {
+          return '<tr data-id="' + esc(r.ReportId) + '"><td>' + esc(r.ReportId) + '</td><td>' + esc(r.RoundId) + '</td><td>' + thDate(r.FromDate) + ' – ' + thDate(r.ToDate) + '</td>' +
+            '<td class="r">' + money(r.SuggestedTopup) + '</td><td class="r">' + money(r.RequestedTopup) + '</td><td class="small">' + esc(r.NoteToManager) + '</td>' +
+            '<td class="nowrap">' + thDate(r.CreatedAt) + '</td><td>' + abtn('report-open', 'เปิด') + '</td></tr>';
+        }).join('') : '<tr><td colspan="8" class="muted">ยังไม่มีรายงาน</td></tr>') + '</tbody>';
+    } catch (e) { toast(e.message, 'err'); }
+  }
+
+  async function openSavedReport(id, btn) {
+    await run(btn, async function () {
+      var r = await call('viewReport', id);
+      $('#rep-confirm').innerHTML = '';
+      showReport(r);
+    });
+  }
+
+  // ================================================================
+  // ประวัติ
+  // ================================================================
+  function auditHead() { return '<thead><tr><th>วันเวลา</th><th>ผู้ทำรายการ</th><th>การกระทำ</th><th>อ้างอิง</th><th>รายละเอียด</th></tr></thead>'; }
+  function detailText(json) {
+    if (!json) return '';
+    try {
+      var o = JSON.parse(json);
+      var flat = function (obj) {
+        return Object.keys(obj).map(function (k) {
+          var v = obj[k];
+          if (v && typeof v === 'object') {
+            if ('from' in v && 'to' in v) return k + ': ' + (v.from === '' ? '(ว่าง)' : v.from) + ' → ' + (v.to === '' ? '(ว่าง)' : v.to);
+            return k + ' { ' + flat(v) + ' }';
+          }
+          return k + ': ' + v;
+        }).join(' | ');
+      };
+      return flat(o);
+    } catch (e) { return json; }
+  }
+  function auditRow(r) {
+    return '<tr><td class="nowrap">' + thDate(r.Timestamp) + '</td><td class="small">' + esc(r.User) + '</td><td>' + esc(r.Action) + '</td>' +
+      '<td class="nowrap">' + esc(r.EntityId) + '</td><td class="small">' + esc(detailText(r.Details)) + '</td></tr>';
+  }
+  async function loadAudit() {
+    setBusy(true);
+    try {
+      var res = await call('getAuditLog', formData($('form[data-form="audit"]')));
+      $('#audit-count').textContent = 'พบ ' + res.total + ' รายการ' + (res.total > res.rows.length ? ' (แสดง ' + res.rows.length + ' รายการล่าสุด)' : '');
+      $('#t-audit').innerHTML = auditHead() + '<tbody>' + (res.rows.length ? res.rows.map(auditRow).join('') : '<tr><td colspan="5" class="muted">ไม่พบ</td></tr>') + '</tbody>';
+    } catch (e) { toast(e.message, 'err'); }
+    finally { setBusy(false); }
+  }
+
+  // ================================================================
+  // ตั้งค่า
+  // ================================================================
+  function fillSettings() {
+    var f = $('form[data-form="settings"]'), s = S.settings;
+    f.elements.companyName.value = s.companyName || '';
+    f.elements.custodianName.value = s.custodianName || '';
+    f.elements.custodianEmail.value = s.custodianEmail || '';
+    f.elements.targetFloat.value = s.targetFloat || '';
+    f.elements.categories.value = (s.categories || []).join('\n');
+  }
+})();
+</script>
+
+</body>
+</html>

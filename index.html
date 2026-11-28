@@ -236,6 +236,8 @@
   .e-spin { background: #f2c66d !important; animation: epulse 1.2s ease-in-out infinite; }
   @keyframes epulse { 50% { transform: scale(1.08); opacity: .75; } }
   .e-failbox { background: #fff0f3; border-color: #f2a3b5; color: #a12a4a; }
+  .e-addcat { border-style: dashed; color: var(--t, var(--pri)); background: transparent; }
+  .e-be { font-size: 15px; color: var(--t, var(--pri)); }
   /* ---- ภาพรวมโหมดง่าย ---- */
   .e-topl { display: flex; align-items: center; gap: 6px; }
   .e-tab { font: inherit; font-size: 14px; border: 0; background: rgba(255,255,255,.45); color: #6b3b8a; padding: 4px 12px; border-radius: 14px; cursor: pointer; margin-left: 6px; }
@@ -269,6 +271,90 @@
   .e-mini { font: inherit; border: 1.5px solid #f5b5ca; background: #fff2f6; border-radius: 8px; cursor: pointer; padding: 1px 7px; }
   .e-mini:hover { background: #fde0ea; }
   @media (max-width: 760px) { .e-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .e-two-panels { grid-template-columns: 1fr; } }
+
+  /* ===== ธีมนุ่มๆ (soft clay) — ทับสีเดิมของโหมดง่าย ===== */
+  body.easy-mode { background: #f4ede2; }
+  #easy { --clay: 6px 6px 14px rgba(150,120,90,.16), -4px -4px 10px rgba(255,255,255,.85); --clay-sm: 3px 3px 8px rgba(150,120,90,.14), -2px -2px 6px rgba(255,255,255,.8);
+    --cream: #fbf6ee; --ink: #4a3b32; --sage: #7fa392; }
+  #easy { color: var(--ink); }
+  .tone-green  { --t: #5f8f78; --tl: #e3eee6; --tb: #cfe0d4; --tbg: #eef4ec; }
+  .tone-blue   { --t: #5f86b0; --tl: #e1eaf4; --tb: #cddbea; --tbg: #edf2f7; }
+  .tone-purple { --t: #9a7bb0; --tl: #ede5f2; --tb: #dccfe6; --tbg: #f4eff6; }
+  .tone-teal   { --t: #4f9692; --tl: #ddefec; --tb: #c4e2de; --tbg: #ecf5f2; }
+  .tone-amber  { --t: #c08a2e; --tl: #fbedcd; --tb: #f2dcab; --tbg: #fcf3df; }
+  .tone-coral  { --t: #d0735e; --tl: #fbe3db; --tb: #f2cbbd; --tbg: #fcefe9; }
+  .easy-top { background: #dfe9e1; color: var(--ink); border-radius: 0 0 22px 22px; box-shadow: var(--clay-sm); padding: 10px 18px; }
+  .easy-top b::before { border-radius: 9px; background: #e9b44c; color: #fff; box-shadow: inset -2px -2px 4px rgba(0,0,0,.12); }
+  .easy-top .ebtn-link { color: #5b7a6b; }
+  .e-tab { background: transparent; color: #5b7a6b; border-radius: 16px; padding: 5px 14px; }
+  .e-tab.sel { background: var(--cream); color: var(--ink); box-shadow: var(--clay-sm); }
+  .e-cash { background: #f7d9c9; border: 0; border-radius: 24px; box-shadow: var(--clay); padding: 16px 22px; color: #7a4a38;
+    display: grid; grid-template-columns: 1fr auto; align-items: center; row-gap: 2px; }
+  .e-cash .e-greet { grid-column: 1 / -1; font-size: 19px; font-weight: bold; color: #8a4a35; }
+  .e-cash b { color: #b5553a; font-size: 28px; grid-row: 1 / 3; grid-column: 2; }
+  .e-hello { color: #7a6a5e; margin: 14px 2px 10px; }
+  .e-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .e-act { background: var(--tbg); border: 0; border-radius: 20px; box-shadow: var(--clay); padding: 14px; }
+  .e-act:hover { background: var(--tl); transform: translateY(-2px); }
+  .e-act:active { box-shadow: inset 3px 3px 8px rgba(150,120,90,.18); transform: none; }
+  .e-ico { border: 0; border-radius: 14px; background: var(--t); box-shadow: inset -3px -3px 6px rgba(0,0,0,.12), inset 3px 3px 6px rgba(255,255,255,.35); font-size: 22px; width: 48px; height: 48px; }
+  .e-act-t { color: var(--ink); font-size: 16px; }
+  .e-act-s { color: #8a7a6e; font-size: 13.5px; }
+  .e-h3 { color: #8a5a45; }
+  .e-todo { background: var(--cream); border: 0; border-left: 5px solid #e9b44c; border-radius: 16px; box-shadow: var(--clay-sm); padding: 9px 14px; }
+  .ebtn { border-radius: 14px; border: 0; background: var(--cream); box-shadow: var(--clay-sm); color: var(--ink); }
+  .ebtn:hover { background: #fff; }
+  .ebtn-pri { background: var(--t, #5f8f78); color: #fff; box-shadow: 3px 3px 8px rgba(120,90,60,.22), inset -2px -2px 5px rgba(0,0,0,.1); }
+  .ebtn-pri:hover { background: var(--t, #5f8f78); filter: brightness(.94); }
+  .e-box, .e-panel { background: var(--cream); border: 0; border-radius: 20px; box-shadow: var(--clay); }
+  .e-panel-t { color: var(--ink); }
+  .e-wiz { background: var(--cream); border: 0; border-top: 0; border-radius: 24px; box-shadow: var(--clay); padding: 16px 24px 20px; }
+  .e-wiz::before { content: ''; display: block; height: 6px; width: 64px; border-radius: 3px; background: var(--t); margin: -4px 0 8px; opacity: .7; }
+  .e-q { color: var(--t); }
+  .e-label { color: #5a4a40; }
+  .e-in { border: 0; border-radius: 12px; background: #fff; box-shadow: inset 2px 2px 5px rgba(150,120,90,.18), inset -2px -2px 5px rgba(255,255,255,.9); }
+  .e-in:focus { outline: 3px solid var(--tl); }
+  .e-hint { background: var(--tl); border-radius: 14px; }
+  .e-opt { border: 0; border-radius: 14px; background: #fff; box-shadow: var(--clay-sm); }
+  .e-opt:hover { background: var(--tl); }
+  .e-opt.sel { background: var(--t); color: #fff; box-shadow: inset 2px 2px 5px rgba(0,0,0,.15); }
+  .e-addcat { border: 1.5px dashed var(--tb); box-shadow: none; background: transparent; }
+  .e-chip { border: 0; background: var(--tl); border-radius: 14px; }
+  .e-cmp { border-radius: 14px; }
+  .e-done { background: var(--cream); border: 0; border-radius: 24px; box-shadow: var(--clay); }
+  .e-check { background: #5f8f78; box-shadow: inset -3px -3px 6px rgba(0,0,0,.15); }
+  .e-tile { border: 0; border-radius: 20px; box-shadow: var(--clay); }
+  .e-tile-l { color: #6a5a4e; }
+  .e-gauge { background: #efe6da; box-shadow: inset 2px 2px 4px rgba(150,120,90,.15); }
+  .e-gauge-bar { background: linear-gradient(90deg, #a9c9b6, #7fa392); }
+  .e-gauge-bar.low { background: linear-gradient(90deg, #f2b8a4, #e9b44c); }
+  .e-gauge span { color: var(--ink); }
+  .e-bar { background: #efe6da; }
+  .e-bar-f.c0 { background: #e9a48f; } .e-bar-f.c1 { background: #e9c46a; } .e-bar-f.c2 { background: #9cc0aa; }
+  .e-bar-f.c3 { background: #9db7d4; } .e-bar-f.c4 { background: #c7aed6; } .e-bar-f.c5 { background: #8fc2bd; }
+  .e-dash-head, .e-recent th { color: #8a7a6e; }
+  .e-recent th, .e-recent td { border-bottom-color: #efe4d6; }
+  .e-mini, .ebtn-voucher { border: 0; background: #fbe3db; color: #a5543e; box-shadow: var(--clay-sm); }
+  .e-mini:hover, .ebtn-voucher:hover { background: #f7d2c4; }
+  .e-stale { background: #fbedcd; color: #8a6420; }
+  #easy { max-width: 1180px; }
+  .e-cash { padding: 22px 28px; }
+  .e-cash b { font-size: 32px; }
+  .e-act { padding: 20px 18px; min-height: 104px; gap: 16px; }
+  .e-ico { width: 58px; height: 58px; font-size: 27px; border-radius: 16px; }
+  .e-act-t { font-size: 17.5px; }
+  .e-act-s { font-size: 14px; }
+  .e-todo { padding: 11px 16px; }
+  .e-dash-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .e-rep-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+  .e-rcard { background: var(--tbg); border-radius: 20px; box-shadow: var(--clay); padding: 18px 20px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .e-rcard-t { font-size: 18px; font-weight: bold; color: var(--t); }
+  .e-rcard .ebtn { margin-top: 4px; }
+  .e-docprev { background: #fff; border-radius: 16px; box-shadow: var(--clay); padding: 18px 22px; overflow-x: auto; }
+  .e-docprev .report { border: 0; padding: 0; max-width: none; }
+  @media (max-width: 900px) { .e-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 760px) { .e-grid, .e-rep-cards { grid-template-columns: 1fr; } }
+  @media print { .e-wiz, .e-panel, .e-tile, .e-act, .e-cash { box-shadow: none !important; } }
 
   /* ---- ใบสำคัญจ่าย ---- */
   #print-voucher { display: none; }
@@ -330,7 +416,7 @@
   <!-- ===== โหมดง่าย ===== -->
   <div id="easy">
     <div class="easy-top no-print"><span class="e-topl"><b id="easy-brand">ระบบเงินสดย่อย</b>
-      <button type="button" class="e-tab sel" data-e="home" id="e-tab-home">🏠 หน้าแรก</button><button type="button" class="e-tab" data-e="dash" id="e-tab-dash">📊 ภาพรวม</button><span id="stale-badge" class="e-stale hidden">⏳ กำลังอัปเดต...</span></span>
+      <button type="button" class="e-tab sel" data-e="home" id="e-tab-home">🏠 หน้าแรก</button><button type="button" class="e-tab" data-e="dash" id="e-tab-dash">📊 ภาพรวม</button><button type="button" class="e-tab" data-e="reports" id="e-tab-reports">🖨 รายงาน</button><span id="stale-badge" class="e-stale hidden">⏳ กำลังอัปเดต...</span></span>
       <span><button type="button" class="ebtn-link" id="easy-full">โหมดเต็ม (ผู้ดูแลระบบ)</button><button type="button" class="ebtn-link" id="easy-logout">ออกจากระบบ</button></span></div>
     <div id="easy-body"><div class="e-muted">กำลังโหลด...</div></div>
   </div>
@@ -739,7 +825,7 @@
     $('#btn-filter-clear').addEventListener('click', function () {
       var f = $('form[data-form="filter"]'); f.reset(); loadTxns();
     });
-    $('#btn-print').addEventListener('click', function () { window.print(); });
+    $('#btn-print').addEventListener('click', function () { if (S.lastReport) printReport(S.lastReport); else window.print(); });
 
     // ส่งฟอร์มทั้งหมดผ่านตัวจัดการกลาง
     document.addEventListener('submit', function (e) {
@@ -1426,7 +1512,29 @@
     $('#rep-confirm').innerHTML = html;
   }
 
+  var REPORT_PRINT_CSS = '@page{size:A4 portrait;margin:12mm 10mm}*{box-sizing:border-box}body{margin:0;font-family:Tahoma,sans-serif;font-size:11.5px;line-height:1.35;color:#000}' +
+    '.report{border:0;padding:0}.report h1{font-size:18px;text-align:center;margin:0}.report .sub{text-align:center;margin:3px 0 10px}.report h4{font-size:13px;margin:12px 0 4px}' +
+    'table{border-collapse:collapse;width:100%}th,td{border:1px solid #777;padding:3px 6px;vertical-align:top;text-align:left}th{background:#e8e8e8}tfoot td{background:#f2f2f2;font-weight:bold}' +
+    '.sumtbl{width:auto;min-width:60%}.r{text-align:right}.nowrap{white-space:nowrap}.small{font-size:10px}.muted{color:#555}.neg{color:#b00}' +
+    '.request{border:2px solid #000;padding:6px 12px;margin:10px 0;display:inline-block;font-size:14px}.alert{border:1px solid #999;padding:4px 8px;margin:4px 0;background:#fff8e0}' +
+    'tr{page-break-inside:avoid}thead{display:table-header-group}.sign{display:flex;justify-content:space-around;margin-top:40px;text-align:center;page-break-inside:avoid}.sign div{width:42%;line-height:2}' +
+    '*{-webkit-print-color-adjust:exact;print-color-adjust:exact}';
+  /** พิมพ์เอกสาร A4 ผ่าน iframe แยก — หน้าตาเหมือนกันทั้งโหมดง่ายและโหมดเต็ม */
+  function printDoc(title, html) {
+    var f = document.getElementById('rPrintFrame');
+    if (!f) { f = document.createElement('iframe'); f.id = 'rPrintFrame'; f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f); }
+    var d = f.contentDocument;
+    d.open();
+    d.write('<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>' + esc(title) + '</title><style>' + REPORT_PRINT_CSS + '</style></head><body>' + html + '</body></html>');
+    d.close();
+    setTimeout(function () { f.contentWindow.focus(); f.contentWindow.print(); }, 300);
+  }
+  function printReport(r) {
+    var t = (r.requestedTopup !== undefined ? 'รายงานขอเติมเงินสดย่อย' : 'รายงานสรุปเงินสดย่อย') + ' ' + (r.reportId || r.round.RoundId) + ' ' + thDate(r.to).replace(/\//g, '-');
+    printDoc(t, reportHtml(r));
+  }
   function showReport(r) {
+    S.lastReport = r;
     $('#rep-doc').innerHTML = reportHtml(r);
     $('#rep-actions').classList.remove('hidden');
     $('#rep-doc').scrollIntoView({ behavior: 'smooth' });
@@ -1441,7 +1549,7 @@
     }).join('');
     var c = r.count;
     var html = '<div class="report">' +
-      '<h1>รายงานขอเติมเงินสดย่อย</h1>' +
+      '<h1>' + (r.requestedTopup !== undefined ? 'รายงานขอเติมเงินสดย่อย' : 'รายงานสรุปเงินสดย่อย') + '</h1>' +
       '<div class="sub"><b>' + esc(r.companyName) + '</b><br>รอบ ' + esc(r.round.RoundId) + ' | ช่วงวันที่ ' + thDate(r.from) + ' – ' + thDate(r.to) +
       (r.reportId ? ' | เลขที่รายงาน ' + esc(r.reportId) : '') + '</div>' +
       (r.recomputed ? '<div class="alert info small">ตัวเลขในรายงานนี้คำนวณใหม่จากข้อมูลปัจจุบัน (สร้างครั้งแรก ' + thDate(r.createdAt) + ')</div>' : '') +
@@ -1466,6 +1574,19 @@
       '<table class="tbl"><thead><tr><th class="r">#</th><th>วันที่จ่าย</th><th>เลขที่</th><th>ผู้ขอเบิก</th><th>รายละเอียด</th><th class="r">จ่าย</th><th class="r">ใช้จริง</th><th class="r">ทอน</th><th>เอกสาร</th></tr></thead>' +
       '<tbody>' + (itemRows || '<tr><td colspan="9" class="muted">ไม่มีรายการ</td></tr>') + '</tbody>' +
       '<tfoot><tr><td colspan="5" class="r">รวม</td><td class="r">' + money(r.totals.paid) + '</td><td class="r">' + money(r.totals.actual) + '</td><td class="r">' + money(r.totals.change) + '</td><td></td></tr></tfoot></table>';
+    var catSum = {}, catCnt = {};
+    r.items.forEach(function (t) {
+      if (t.Status === S.statuses.CANCELLED || t.ActualAmount === '' || t.ActualAmount === undefined) return;
+      var c = String(t.Category || 'อื่น ๆ').trim() || 'อื่น ๆ';
+      catSum[c] = r2((catSum[c] || 0) + num(t.ActualAmount)); catCnt[c] = (catCnt[c] || 0) + 1;
+    });
+    var catKeys = Object.keys(catSum).sort(function (a, b) { return catSum[b] - catSum[a]; });
+    if (catKeys.length) {
+      var catTot = catKeys.reduce(function (a, c) { return a + catSum[c]; }, 0);
+      html += '<h4>สรุปค่าใช้จ่ายตามหมวด (เฉพาะรายการที่มีบิลแล้ว)</h4><table class="tbl sumtbl"><thead><tr><th>หมวด</th><th class="r">จำนวนรายการ</th><th class="r">ยอดใช้จริง</th><th class="r">%</th></tr></thead><tbody>' +
+        catKeys.map(function (c) { return '<tr><td>' + esc(c) + '</td><td class="r">' + catCnt[c] + '</td><td class="r">' + money(catSum[c]) + '</td><td class="r">' + (catTot ? Math.round(catSum[c] / catTot * 100) : 0) + '%</td></tr>'; }).join('') +
+        '</tbody><tfoot><tr><td>รวม</td><td></td><td class="r">' + money(catTot) + '</td><td class="r">100%</td></tr></tfoot></table>';
+    }
     if (r.pendingDocs.length) {
       html += '<h4>รายการที่ยังรอบิล / เอกสารไม่ครบ (' + r.pendingDocs.length + ')</h4><table class="tbl"><thead><tr><th>เลขที่</th><th>ผู้ขอเบิก</th><th>รายละเอียด</th><th>สถานะ</th><th>เอกสาร</th><th>ตำแหน่งเอกสาร</th></tr></thead><tbody>' +
         r.pendingDocs.map(function (t) {
@@ -1589,7 +1710,8 @@
     var reimbWait = items.filter(function (t) { return t.Status === st.PENDING && isReimbT(t); });
     var waitBill = items.filter(function (t) { return t.Status === st.PAID; });
     var review = items.filter(function (t) { return t.Status === st.BILLED; });
-    var html = '<div class="e-cash"><span>เงินที่ควรมีในลิ้นชักตอนนี้</span><b>' + money(s.systemCash) + ' บาท</b></div>';
+    var hr = new Date().getHours(), greet = hr < 12 ? 'สวัสดีตอนเช้าค่ะ ☀️' : hr < 17 ? 'สวัสดีตอนบ่ายค่ะ 🌤️' : 'สวัสดีตอนเย็นค่ะ 🌙';
+    var html = '<div class="e-cash"><span class="e-greet">' + greet + '</span><span>เงินที่ควรมีในลิ้นชักตอนนี้</span><b>' + money(s.systemCash) + ' บาท</b></div>';
     html += '<div class="e-hello">วันนี้มีอะไรเกิดขึ้น? แตะปุ่มที่ตรงกับเรื่องนั้น</div><div class="e-grid">' +
       eAct('advance', '💵', 'มีคนมาขอเบิกเงิน', 'ให้เงินไปซื้อของ') +
       eAct('bill', '🧾', 'มีคนเอาบิลมาคืน', waitBill.length ? 'พร้อมเงินทอน · รออยู่ ' + waitBill.length + ' คน' : 'พร้อมเงินทอน') +
@@ -1708,9 +1830,9 @@
   }
   function fWhat(label, s) {
     return fRow(label, '<textarea class="e-in" id="e-desc" rows="2" maxlength="500" placeholder="เช่น ซื้อหมึกปริ้นเตอร์ 2 ตลับ">' + esc(s.description || '') + '</textarea>') +
-      fRow('เป็นค่าอะไร?', '<div class="e-opts">' + S.settings.categories.map(function (c) {
+      fRow('เป็นค่าอะไร?', '<div class="e-opts" id="e-cats">' + S.settings.categories.map(function (c) {
         return '<button type="button" class="e-opt' + (s.category === c ? ' sel' : '') + '" data-e="cat" data-v="' + esc(c) + '">' + esc(c) + '</button>';
-      }).join('') + '</div>');
+      }).join('') + '<button type="button" class="e-opt e-addcat" data-e="addcat">＋ เพิ่มหมวด</button></div>');
   }
   function fMoney(label, id, value, note) {
     return fRow(label, '<div class="e-money"><input class="e-in e-num" id="' + id + '" type="number" step="0.01" min="0" inputmode="decimal" value="' + esc(value === undefined ? '' : value) + '"><span>บาท</span></div>', note);
@@ -1737,7 +1859,9 @@
     return null;
   }
   function fDate(label, id, value) {
-    return fRow(label, '<input class="e-in e-in-sm" id="' + id + '" type="date" value="' + esc(value || S.today) + '" style="max-width:260px">', 'ถ้าเป็นวันนี้ไม่ต้องแก้');
+    var v = value || S.today;
+    return fRow(label, '<div class="e-money"><input class="e-in e-in-sm" id="' + id + '" type="date" value="' + esc(v) + '" style="max-width:220px" data-be="' + id + '-be">' +
+      '<b class="e-be" id="' + id + '-be">' + thDate(v) + (v === S.today ? ' (วันนี้)' : '') + '</b></div>', 'ถ้าเป็นวันนี้ไม่ต้องแก้');
   }
   function fNote(label, id, value, hidden) {
     return '<div id="' + id + '-wrap" class="' + (hidden ? 'hidden' : '') + '">' + fRow(label, '<textarea class="e-in" id="' + id + '" rows="2" maxlength="500">' + esc(value || '') + '</textarea>') + '</div>';
@@ -1894,8 +2018,9 @@
         confirm: function (s) { return 'สร้างรายงานขอเติมเงิน ' + money(s.amount) + ' บาท?'; },
         save: async function (s) {
           var rep = await call('createReport', { roundId: S.dash.round.RoundId, requestedTopup: s.amount, noteToManager: s.note, confirmed: true, clientRequestId: s.rid });
-          easyDone('สร้างรายงานแล้ว<br><span class="e-muted">กด "พิมพ์ / บันทึก PDF" หรือแคปหน้าจอส่งหัวหน้าทาง LINE</span><br>' +
-            '<button type="button" class="ebtn" data-e="print" style="margin:12px 0">🖨 พิมพ์ / บันทึก PDF</button>', reportHtml(rep));
+          E.lastReport = rep;
+          easyDone('สร้างรายงานแล้ว<br><span class="e-muted">กด "พิมพ์ / บันทึก PDF" แล้วส่งให้หัวหน้า (พิมพ์ซ้ำได้ที่แท็บ 🖨 รายงาน)</span><br>' +
+            '<button type="button" class="ebtn ebtn-pri" data-e="print" style="margin:12px 0;--t:#d0735e">🖨 พิมพ์ / บันทึก PDF</button>', '<div class="e-docprev">' + reportHtml(rep) + '</div>');
         }
       }, { rid: rid() });
     }
@@ -2001,8 +2126,12 @@
         return;
       }
       if (a === 'dash') { if (E.form && E.dirty && !confirm('ยกเลิกเรื่องนี้?')) return; easyDash(); return; }
+      if (a === 'addcat') { addCategoryEasy(b); return; }
       if (a === 'retry') { if (E.retry) { var rt = E.retry; E.retry = null; eForm(rt.form, rt.state); wErr('บันทึกครั้งก่อนไม่สำเร็จ ตรวจข้อมูลแล้วกดบันทึกอีกครั้ง'); } return; }
-      if (a === 'print') { window.print(); return; }
+      if (a === 'print') { if (E.lastReport) printReport(E.lastReport); else window.print(); return; }
+      if (a === 'reports') { if (E.form && E.dirty && !confirm('ยกเลิกเรื่องนี้?')) return; easyReports(); return; }
+      if (a === 'printsum') { printSummaryNow(b); return; }
+      if (a === 'printrep') { printSavedReport(v, b); return; }
       if (a === 'voucher') { printVoucherById(v); return; }
       if (a === 'fill') { var n = $('#e-name'); if (n) { n.value = v; E.dirty = true; wErr(''); } return; }
       if (a === 'cat') { E.state.category = v; $$('[data-e=cat]').forEach(function (x) { x.classList.toggle('sel', x === b); }); E.dirty = true; wErr(''); return; }
@@ -2015,6 +2144,10 @@
         $$('[data-e=yn][data-f="' + f + '"]').forEach(function (x) { x.classList.toggle('sel', x === b); }); E.dirty = true; wErr(''); return;
       }
       if (EASY[a]) EASY[a](id);
+    });
+    root.addEventListener('change', function (e) {
+      var be = e.target.getAttribute && e.target.getAttribute('data-be');
+      if (be && $('#' + be)) $('#' + be).textContent = e.target.value ? thDate(e.target.value) + (e.target.value === S.today ? ' (วันนี้)' : '') : '-';
     });
     // Enter = ไปช่องถัดไป (ไม่ส่งฟอร์มก่อนกรอกครบ)
     root.addEventListener('keydown', function (e) {
@@ -2277,7 +2410,7 @@ function printVouchers(list, mode){
   }
 
   // ---------- ภาพรวม (Dashboard) โหมดง่าย ----------
-  function eTab(name) { $('#e-tab-home').classList.toggle('sel', name === 'home'); $('#e-tab-dash').classList.toggle('sel', name === 'dash'); }
+  function eTab(name) { ['home', 'dash', 'reports'].forEach(function (n) { var el = $('#e-tab-' + n); if (el) el.classList.toggle('sel', name === n); }); }
   function friendlyStatus(t) {
     var st = S.statuses, reimb = isReimbT(t);
     if (t.Status === st.PENDING) return reimb ? ['รอคืนเงิน', 'purple'] : ['ยังไม่ได้ให้เงิน', 'amber'];
@@ -2310,7 +2443,8 @@ function printVouchers(list, mode){
     var tile = function (tone, label, value, sub) {
       return '<div class="e-tile tone-' + tone + '"><div class="e-tile-l">' + label + '</div><div class="e-tile-v">' + value + '</div>' + (sub ? '<div class="e-tile-s">' + sub + '</div>' : '') + '</div>';
     };
-    var html = '<div class="e-dash-head">รอบ ' + esc(d.round.RoundId) + ' · เริ่ม ' + thDate(d.round.StartDate) + ' · ข้อมูล ณ วันนี้ ' + thDate(S.today) + '</div>';
+    var html = '<div class="e-dash-head"><span>รอบ ' + esc(d.round.RoundId) + ' · เริ่ม ' + thDate(d.round.StartDate) + ' · ข้อมูล ณ วันนี้ ' + thDate(S.today) + '</span>' +
+      '<button type="button" class="ebtn ebtn-sm" data-e="printsum">🖨 พิมพ์สรุปรอบนี้</button></div>';
     html += '<div class="e-tiles">' +
       tile('amber', '💰 เงินในลิ้นชัก (ตามระบบ)', money(s.systemCash), s.lastCount ? 'นับจริงล่าสุด ' + money(s.lastCount.CountedAmount) + ' (' + thDate(s.lastCount.CountDate) + ')' : 'ยังไม่ได้นับเงิน') +
       tile('coral', '🧾 เงินที่พนักงานถืออยู่', money(s.openAdvanceAmount), s.cnt.openAdvance + ' รายการ ยังไม่เคลียร์') +
@@ -2343,6 +2477,67 @@ function printVouchers(list, mode){
       }).join('') : '<tr><td colspan="6" class="e-muted">ยังไม่มีรายการ</td></tr>') + '</tbody></table></div>';
     b.innerHTML = html;
     window.scrollTo(0, 0);
+  }
+
+  async function easyReports() {
+    E.form = null; E.state = null; eTab('reports');
+    var d = S.dash, b = eb();
+    var html = '<div class="e-rep-cards">' +
+      '<div class="e-rcard tone-teal"><div class="e-rcard-t">📊 รายงานสรุปรอบนี้</div><div class="e-act-s">ยอดเงิน รายการใช้จ่าย แยกตามหมวด และรายการที่ยังค้าง ณ วันนี้ — ใช้ส่งหัวหน้าดูได้ทุกเมื่อ</div>' +
+      '<button type="button" class="ebtn ebtn-pri" data-e="printsum"' + (d && d.round ? '' : ' disabled') + '>🖨 พิมพ์ / บันทึก PDF</button></div>' +
+      '<div class="e-rcard tone-coral"><div class="e-rcard-t">💸 รายงานขอเติมเงิน</div><div class="e-act-s">เมื่อเงินใกล้หมด สร้างรายงานพร้อมยอดที่ขอเติม แล้วพิมพ์ส่งหัวหน้า</div>' +
+      '<button type="button" class="ebtn ebtn-pri" data-e="report"' + (d && d.round ? '' : ' disabled') + '>＋ ทำรายงานขอเติมเงิน</button></div></div>' +
+      '<div class="e-panel"><div class="e-panel-t">รายงานขอเติมเงินที่เคยทำ (พิมพ์ซ้ำได้)</div><div id="e-replist" class="e-muted">กำลังโหลด...</div></div>';
+    b.innerHTML = html;
+    try {
+      var rows = await call('listReports');
+      var box = $('#e-replist'); if (!box) return;
+      box.className = '';
+      box.innerHTML = rows.length ? '<table class="e-recent"><thead><tr><th>เลขที่</th><th>ช่วงวันที่</th><th class="r">ขอเติม (บาท)</th><th>ทำเมื่อ</th><th></th></tr></thead><tbody>' +
+        rows.slice(0, 30).map(function (r) {
+          return '<tr><td>' + esc(r.ReportId) + '</td><td class="nowrap">' + thDate(r.FromDate) + ' – ' + thDate(r.ToDate) + '</td><td class="r">' + money(r.RequestedTopup) + '</td><td class="nowrap">' + thDate(r.CreatedAt) + '</td>' +
+            '<td class="r"><button type="button" class="ebtn ebtn-sm" data-e="printrep" data-v="' + esc(r.ReportId) + '">🖨 พิมพ์</button></td></tr>';
+        }).join('') + '</tbody></table>' : '<div class="e-muted">ยังไม่เคยทำรายงานขอเติมเงิน</div>';
+    } catch (e) { var bx = $('#e-replist'); if (bx) bx.textContent = e.message; }
+  }
+  async function printSummaryNow(btn) {
+    if (!S.dash || !S.dash.round) return;
+    var old = btn.textContent; btn.disabled = true; btn.textContent = 'กำลังเตรียม...';
+    try { printReport(await call('getReportPreview', { roundId: S.dash.round.RoundId })); }
+    catch (e) { toast(e.message, 'err'); }
+    finally { btn.disabled = false; btn.textContent = old; }
+  }
+  async function printSavedReport(id, btn) {
+    var old = btn.textContent; btn.disabled = true; btn.textContent = 'กำลังเตรียม...';
+    try { printReport(await call('viewReport', id)); }
+    catch (e) { toast(e.message, 'err'); }
+    finally { btn.disabled = false; btn.textContent = old; }
+  }
+
+  async function addCategoryEasy(btn) {
+    var name = prompt('ชื่อหมวดใหม่ (เช่น ค่าน้ำมันรถ, ค่าซ่อมแซม)');
+    if (name === null) return;
+    name = name.trim();
+    if (!name) return;
+    var exist = S.settings.categories.filter(function (c) { return c.toLowerCase() === name.toLowerCase(); })[0];
+    if (!exist) {
+      btn.disabled = true; btn.textContent = 'กำลังเพิ่ม...';
+      try {
+        var r = await call('addCategory', { name: name });
+        S.settings.categories = r.categories; name = r.name;
+        if (S.freshInit) { var fi = S.freshInit; S.freshInit = null; applyInit(fi); }
+        toast('เพิ่มหมวด "' + name + '" แล้ว');
+      } catch (e) { toast(e.message, 'err'); btn.disabled = false; btn.textContent = '＋ เพิ่มหมวด'; return; }
+    } else name = exist;
+    if (E.state) E.state.category = name;
+    var box = $('#e-cats');
+    if (box) {
+      box.innerHTML = S.settings.categories.map(function (c) {
+        return '<button type="button" class="e-opt' + (c === name ? ' sel' : '') + '" data-e="cat" data-v="' + esc(c) + '">' + esc(c) + '</button>';
+      }).join('') + '<button type="button" class="e-opt e-addcat" data-e="addcat">＋ เพิ่มหมวด</button>';
+    }
+    E.dirty = true; wErr('');
+    setOptions('#new-cat', opt('', '-- เลือกหมวด --') + S.settings.categories.map(function (c) { return opt(c); }).join(''));
   }
 })();
 </script>

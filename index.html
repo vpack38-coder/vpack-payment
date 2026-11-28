@@ -651,7 +651,7 @@
     function today_() { return bkk(false); }
     function now_() { return bkk(true); }
     const TZ = 'Asia/Bangkok';
-    const APP_VERSION = '3.0';
+    const APP_VERSION = '3.1';
     const MAX_AMOUNT = 10000000; // กันพิมพ์ตัวเลขผิดหลัก
     const STATUS = Object.freeze({
       PENDING: 'รอจ่ายเงิน',
@@ -1573,6 +1573,23 @@
       (compact ? '' : '<td>' + esc(t.VoucherNo) + '</td>') +
       '<td class="act">' + actionButtons(t) + '</td></tr>';
   }
+  function isAdmin() {
+    var row = (CORE.getData().Settings || []).filter(function (r) { return r.Key === 'adminUsers'; })[0];
+    var list = String(row && row.Value || 'admin').replace(/\s/g, '').split(',');
+    return !!S.user && list.indexOf(S.user) >= 0;
+  }
+  function roundOpen(id) { return S.rounds.some(function (r) { return r.RoundId === id && r.Status === 'เปิดอยู่'; }); }
+  async function delRecord(kind, id, label, btn) {
+    var reason = prompt('ลบ' + label + ' ' + id + '\n\nข้อมูลจะถูกลบออกจากระบบ (เก็บสำเนาไว้ในหน้าประวัติ)\nกรุณาใส่เหตุผลที่ลบ:');
+    if (reason === null) return;
+    if (reason.trim().length < 3) { toast('กรุณาระบุเหตุผลที่ลบให้ชัดเจน', 'err'); return; }
+    if (!confirm('ยืนยันลบ' + label + ' ' + id + ' ?\nลบแล้วยอดเงินจะคำนวณใหม่ทันที')) return;
+    await run(btn, async function () {
+      await call('deleteRecord', { kind: kind, id: id, reason: reason.trim(), clientRequestId: rid() });
+      toast('ลบ' + label + ' ' + id + ' แล้ว');
+      closeModal(); afterChange();
+    });
+  }
   function abtn(act, label, cls) { return '<button type="button" class="btn xs ' + (cls || '') + '" data-act="' + act + '">' + label + '</button> '; }
   function actionButtons(t) {
     var st = S.statuses, b = abtn('view', 'ดู');
@@ -1581,6 +1598,7 @@
     else if (t.Status === st.BILLED) b += abtn('close', 'ปิดรายการ', 'pri') + abtn('bill', 'แก้บิล') + abtn('edit', 'แก้ไข');
     else if (t.Status === st.CLOSED) b += abtn('edit', 'แก้เอกสาร');
     if (t.Status !== st.CANCELLED && (t.Status !== st.PENDING || t.TxnType === 'สำรองจ่าย (เบิกคืน)')) b += abtn('voucher', '🖨 ใบสำคัญ');
+    if (isAdmin() && roundOpen(t.RoundId)) b += abtn('del-txn', '🗑 ลบ', 'danger');
     return b;
   }
 
@@ -1686,7 +1704,12 @@
     voucher: function (id) { var t = getTxn(id); if (t) printVoucher(t); },
     'round-view': function (id) { roundDetailModal(id); },
     'round-report': function (id) { showView('report'); $('#rep-round').value = id; },
-    'report-open': function (id, btn) { openSavedReport(id, btn); }
+    'report-open': function (id, btn) { openSavedReport(id, btn); },
+    'del-txn': function (id, btn) { delRecord('txn', id, 'รายการเบิก', btn); },
+    'del-topup': function (id, btn) { delRecord('topup', id, 'เงินเข้ากองกลาง', btn); },
+    'del-count': function (id, btn) { delRecord('count', id, 'การนับเงิน', btn); },
+    'del-report': function (id, btn) { delRecord('report', id, 'รายงาน', btn); },
+    'del-round': function (id, btn) { delRecord('round', id, 'รอบ', btn); }
   };
 
   function payModal(t) {
@@ -2063,11 +2086,11 @@
 
       html += '<div class="cols2"><div><h3>เงินเข้ากองกลางในรอบนี้</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>เลขที่</th><th>วันที่</th><th class="r">จำนวนเงิน</th><th>เข้าทาง</th><th>มาจาก</th><th>หมายเหตุ</th></tr></thead><tbody>' +
         (d.topups.length ? d.topups.map(function (t) {
-          return '<tr><td>' + esc(t.TopupId) + '</td><td>' + thDate(t.TopupDate) + '</td><td class="r">' + money(t.Amount) + '</td><td>' + esc(chOf(t.Channel)) + '</td><td>' + esc(t.Source || 'เบิกจากบริษัท') + (t.SourceDetail ? ' — ' + esc(t.SourceDetail) : '') + '</td><td>' + esc(t.Note) + '</td></tr>';
+          return '<tr data-id="' + esc(t.TopupId) + '"><td>' + esc(t.TopupId) + '</td><td>' + thDate(t.TopupDate) + '</td><td class="r">' + money(t.Amount) + '</td><td>' + esc(chOf(t.Channel)) + '</td><td>' + esc(t.Source || 'เบิกจากบริษัท') + (t.SourceDetail ? ' — ' + esc(t.SourceDetail) : '') + '</td><td>' + esc(t.Note) + (isAdmin() ? ' ' + abtn('del-topup', '🗑', 'danger') : '') + '</td></tr>';
         }).join('') : '<tr><td colspan="6" class="muted">ยังไม่มี</td></tr>') + '</tbody></table></div></div>';
       html += '<div><h3>การนับเงินสดในรอบนี้</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>เลขที่</th><th>วันที่นับ</th><th class="r">นับได้</th><th class="r">ตามระบบ</th><th class="r">ส่วนต่าง</th><th>หมายเหตุ</th></tr></thead><tbody>' +
         (d.counts.length ? d.counts.map(function (c) {
-          return '<tr><td>' + esc(c.CountId) + '</td><td>' + thDate(c.CountDate) + '</td><td class="r">' + money(c.CountedAmount) + '</td><td class="r">' + money(c.SystemBalance) + '</td><td class="r ' + (Number(c.Difference) ? 'neg' : 'pos') + '">' + money(c.Difference) + '</td><td>' + esc(c.Note) + '</td></tr>';
+          return '<tr data-id="' + esc(c.CountId) + '"><td>' + esc(c.CountId) + '</td><td>' + thDate(c.CountDate) + '</td><td class="r">' + money(c.CountedAmount) + '</td><td class="r">' + money(c.SystemBalance) + '</td><td class="r ' + (Number(c.Difference) ? 'neg' : 'pos') + '">' + money(c.Difference) + '</td><td>' + esc(c.Note) + (isAdmin() ? ' ' + abtn('del-count', '🗑', 'danger') : '') + '</td></tr>';
         }).join('') : '<tr><td colspan="6" class="muted">ยังไม่มี</td></tr>') + '</tbody></table></div></div></div>';
     } else {
       var lc = d.lastClosed;
@@ -2103,7 +2126,7 @@
           '<td class="r">' + money(r.OpeningBalance) + '</td><td class="r">' + money(r.ClosingSystemBalance) + '</td><td class="r">' + money(r.ClosingCountedCash) + '</td>' +
           '<td class="r ' + (Number(r.ClosingDifference) ? 'neg' : '') + '">' + money(r.ClosingDifference) + '</td><td>' + esc(r.Status) + '</td>' +
           '<td class="small">' + esc([r.StartNote, r.CloseNote].filter(Boolean).join(' / ')) + '</td>' +
-          '<td class="act">' + abtn('round-view', 'ดู') + abtn('round-report', 'รายงาน') + '</td></tr>';
+          '<td class="act">' + abtn('round-view', 'ดู') + abtn('round-report', 'รายงาน') + (isAdmin() && r.Status === 'เปิดอยู่' ? abtn('del-round', '🗑 ลบรอบ', 'danger') : '') + '</td></tr>';
       }).join('') : '<tr><td colspan="10" class="muted">ยังไม่มีรอบ</td></tr>') + '</tbody>';
   }
 
@@ -2486,7 +2509,7 @@
         (rows.length ? rows.map(function (r) {
           return '<tr data-id="' + esc(r.ReportId) + '"><td>' + esc(r.ReportId) + '</td><td>' + esc(r.RoundId) + '</td><td>' + thDate(r.FromDate) + ' – ' + thDate(r.ToDate) + '</td>' +
             '<td class="r">' + money(r.SuggestedTopup) + '</td><td class="r">' + money(r.RequestedTopup) + '</td><td class="small">' + esc(r.NoteToManager) + '</td>' +
-            '<td class="nowrap">' + thDate(r.CreatedAt) + '</td><td>' + abtn('report-open', 'เปิด') + '</td></tr>';
+            '<td class="nowrap">' + thDate(r.CreatedAt) + '</td><td>' + abtn('report-open', 'เปิด') + (isAdmin() ? abtn('del-report', '🗑', 'danger') : '') + '</td></tr>';
         }).join('') : '<tr><td colspan="8" class="muted">ยังไม่มีรายงาน</td></tr>') + '</tbody>';
     } catch (e) { toast(e.message, 'err'); }
   }

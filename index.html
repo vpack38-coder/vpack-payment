@@ -232,6 +232,10 @@
   @media print { #easy { padding: 0; max-width: none; font-size: 11px; } .easy-top { display: none; } }
 
 
+  .e-stale { font-size: 12.5px; margin-left: 8px; background: #fff7d6; color: #8a5a00; padding: 2px 10px; border-radius: 12px; }
+  .e-spin { background: #f2c66d !important; animation: epulse 1.2s ease-in-out infinite; }
+  @keyframes epulse { 50% { transform: scale(1.08); opacity: .75; } }
+  .e-failbox { background: #fff0f3; border-color: #f2a3b5; color: #a12a4a; }
   /* ---- ภาพรวมโหมดง่าย ---- */
   .e-topl { display: flex; align-items: center; gap: 6px; }
   .e-tab { font: inherit; font-size: 14px; border: 0; background: rgba(255,255,255,.45); color: #6b3b8a; padding: 4px 12px; border-radius: 14px; cursor: pointer; margin-left: 6px; }
@@ -326,7 +330,7 @@
   <!-- ===== โหมดง่าย ===== -->
   <div id="easy">
     <div class="easy-top no-print"><span class="e-topl"><b id="easy-brand">ระบบเงินสดย่อย</b>
-      <button type="button" class="e-tab sel" data-e="home" id="e-tab-home">🏠 หน้าแรก</button><button type="button" class="e-tab" data-e="dash" id="e-tab-dash">📊 ภาพรวม</button></span>
+      <button type="button" class="e-tab sel" data-e="home" id="e-tab-home">🏠 หน้าแรก</button><button type="button" class="e-tab" data-e="dash" id="e-tab-dash">📊 ภาพรวม</button><span id="stale-badge" class="e-stale hidden">⏳ กำลังอัปเดต...</span></span>
       <span><button type="button" class="ebtn-link" id="easy-full">โหมดเต็ม (ผู้ดูแลระบบ)</button><button type="button" class="ebtn-link" id="easy-logout">ออกจากระบบ</button></span></div>
     <div id="easy-body"><div class="e-muted">กำลังโหลด...</div></div>
   </div>
@@ -584,7 +588,7 @@
     });
     $('#btn-logout').addEventListener('click', async function () {
       if (!confirm('ออกจากระบบ?')) return;
-      var t = getToken(); setToken('');
+      var t = getToken(); setToken(''); try { localStorage.removeItem(INIT_CACHE_KEY); } catch (e) {}
       try { await post({ action: 'logout', token: t }); } catch (e) {}
       showLogin('');
     });
@@ -659,7 +663,14 @@
     bindVoucherSettings();
     document.body.classList.toggle('easy-mode', getMode() === 'easy');
     if (API_URL.indexOf('ใส่รหัส') >= 0) { showLogin('ยังไม่ได้ใส่ API_URL ในไฟล์ index.html'); return; }
-    if (getToken()) loadInit(true); else showLogin('');
+    if (getToken()) {
+      var cached = readInitCache();
+      if (cached) {                       // โชว์ข้อมูลล่าสุดที่จำไว้ทันที แล้วโหลดของจริงตามหลัง
+        try { applyInit(cached); renderDashboard(cached.dashboard); if (getMode() === 'easy') easyHome(); } catch (e) {}
+        setStale(true);
+      }
+      loadInit(true);
+    } else showLogin('');
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
@@ -669,14 +680,20 @@
       var d = await call('getInitialData');
       applyInit(d);
       renderDashboard(d.dashboard);
-      if (getMode() === 'easy' && !E.form && !(E.state && E.state.pickList)) easyHome();
+      if (getMode() === 'easy' && !E.form && !(E.state && E.state.pickList) && !document.getElementById('e-prov')) easyHome();
+      setStale(false);
     } catch (e) {
       $('#dash-body').innerHTML = '<div class="alert err">' + esc(e.message) + '</div>';
       if (!first) toast(e.message, 'err');
     } finally { setBusy(false); }
   }
 
+  var INIT_CACHE_KEY = 'vpack_pettycash_initcache';
+  function saveInitCache(d) { try { localStorage.setItem(INIT_CACHE_KEY, JSON.stringify(d)); } catch (e) {} }
+  function readInitCache() { try { return JSON.parse(localStorage.getItem(INIT_CACHE_KEY) || 'null'); } catch (e) { return null; } }
+  function setStale(on) { var b = $('#stale-badge'); if (b) b.classList.toggle('hidden', !on); }
   function applyInit(d) {
+    saveInitCache(d);
     S.settings = d.settings; S.statuses = d.statuses; S.docStatuses = d.docStatuses;
     S.rounds = d.rounds; S.today = d.today; S.requesters = d.requesters; S.user = d.user;
     S.openRound = d.dashboard && d.dashboard.round ? d.dashboard.round : null;
@@ -1624,11 +1641,18 @@
     if (first && !form.noFocus) setTimeout(function () { first.focus(); }, 30);
   }
   function wErr(msg) { var el = $('#e-err'); if (el) el.textContent = msg || ''; }
+  var pendingSaves = 0;
+  window.addEventListener('beforeunload', function (e) {
+    if (pendingSaves > 0) { e.preventDefault(); e.returnValue = 'ยังบันทึกไม่เสร็จ'; return e.returnValue; }
+  });
+  function stripTags(h) { var d = document.createElement('div'); d.innerHTML = String(h).replace(/<br\s*\/?>/g, ' '); return d.textContent; }
+
   async function eSubmit() {
     if (E.busy || !E.form) return;
     var err = E.form.read ? E.form.read(E.state) : null;
     if (err) { wErr(err); var el = $('#e-err'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if (E.form.confirm && !confirm(E.form.confirm(E.state))) return;
+    if (!E.form.wait) return eSubmitBackground();
     var btn = $('.ebtn-save');
     E.busy = true; if (btn) { btn.disabled = true; btn.textContent = 'กำลังบันทึก...'; }
     setBusy(true);
@@ -1636,8 +1660,36 @@
     catch (e) { wErr(e.message); if (btn) { btn.disabled = false; btn.textContent = E.form.submitLabel || '✓ บันทึก'; } }
     finally { E.busy = false; setBusy(false); }
   }
-  function easyDone(msg, extraHtml, voucherId) {
+  /** บันทึกเบื้องหลัง: ขึ้นหน้า "กำลังบันทึก" ทันที ไปทำเรื่องอื่นต่อได้ */
+  async function eSubmitBackground() {
+    var form = E.form, state = E.state;
     E.form = null; E.dirty = false;
+    pendingSaves++;
+    eb().innerHTML = '<div class="e-done no-print" id="e-prov"><div class="e-check e-spin">⏳</div><div class="e-done-msg">กำลังบันทึก...<br>' +
+      '<span class="e-muted">ไม่ต้องรอ กด "กลับหน้าแรก" ทำเรื่องอื่นต่อได้เลย (อย่าเพิ่งปิดหน้าเว็บ)</span></div>' +
+      '<button type="button" class="ebtn ebtn-pri" data-e="home">กลับหน้าแรก</button></div>';
+    window.scrollTo(0, 0);
+    try {
+      await form.save(state);
+    } catch (e) {
+      // บันทึกไม่ผ่าน — เปิดฟอร์มเดิมพร้อมข้อมูลที่กรอกไว้ (กดซ้ำได้ ไม่เกิดรายการซ้ำ)
+      E.retry = { form: form, state: state };
+      eb().innerHTML = '<div class="e-box e-failbox"><div style="font-size:30px">⚠️</div><b>บันทึกไม่สำเร็จ</b><br>' + esc(e.message) +
+        '<br><button type="button" class="ebtn ebtn-pri" data-e="retry" style="margin-top:12px">กลับไปแก้ / ลองบันทึกอีกครั้ง</button></div>';
+      window.scrollTo(0, 0);
+    } finally { pendingSaves--; }
+  }
+
+  function easyDone(msg, extraHtml, voucherId) {
+    var bg = pendingSaves > 0;
+    E.form = null; E.dirty = false;
+    if (bg && !document.getElementById('e-prov')) {
+      // ผู้ใช้ไปหน้าอื่นแล้ว — แจ้งเป็นข้อความสั้น ๆ แทน
+      toast('✓ ' + stripTags(msg));
+      E.refreshing = initData().then(function (d) { applyInit(d); if (!E.form && !document.getElementById('e-prov') && $('#e-tab-home').classList.contains('sel')) easyHome(); })
+        .catch(function () {}).then(function () { E.refreshing = null; });
+      return;
+    }
     eb().innerHTML = '<div class="e-done no-print"><div class="e-check">✓</div><div class="e-done-msg">' + msg + '</div>' +
       (voucherId ? '<button type="button" class="ebtn ebtn-voucher" data-e="voucher" data-v="' + esc(voucherId) + '">🖨 พิมพ์ใบสำคัญจ่าย</button> ' : '') +
       '<button type="button" class="ebtn ebtn-pri" data-e="home">กลับหน้าแรก</button></div>' + (extraHtml || '');
@@ -1826,7 +1878,7 @@
       catch (e) { toast(e.message, 'err'); return; }
       finally { setBusy(false); }
       eForm({
-        title: '📄 ขอเติมเงิน', tone: 'coral',
+        title: '📄 ขอเติมเงิน', tone: 'coral', wait: true,
         submitLabel: '✓ สร้างรายงาน',
         html: function (s) {
           return '<table class="e-sum">' +
@@ -1949,6 +2001,7 @@
         return;
       }
       if (a === 'dash') { if (E.form && E.dirty && !confirm('ยกเลิกเรื่องนี้?')) return; easyDash(); return; }
+      if (a === 'retry') { if (E.retry) { var rt = E.retry; E.retry = null; eForm(rt.form, rt.state); wErr('บันทึกครั้งก่อนไม่สำเร็จ ตรวจข้อมูลแล้วกดบันทึกอีกครั้ง'); } return; }
       if (a === 'print') { window.print(); return; }
       if (a === 'voucher') { printVoucherById(v); return; }
       if (a === 'fill') { var n = $('#e-name'); if (n) { n.value = v; E.dirty = true; wErr(''); } return; }

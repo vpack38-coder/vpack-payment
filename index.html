@@ -91,6 +91,8 @@
   .alert.info { background: #eef5ff; border-color: #b6d2f5; color: #1d4f8f; }
   .alert.ok { background: #eaf7ee; border-color: #a9dcb8; color: var(--ok); }
   .diffbox { margin: 3px 0; }
+  .typesel { display: flex; flex-wrap: wrap; gap: 2px 18px; }
+  .b-reimb { background: #ede3fb; color: #5b2d91; }
 
   .modal { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: flex-start; justify-content: center; z-index: 50; overflow: auto; padding: 24px 8px; }
   .modal-box { background: #fff; border-radius: 5px; width: 100%; max-width: 640px; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
@@ -193,6 +195,7 @@
         <div class="fg"><label>หมวด</label><select name="category" id="flt-cat"></select></div>
         <div class="fg w2"><label>สถานะรายการ</label><select name="status" id="flt-status"></select></div>
         <div class="fg"><label>สถานะเอกสาร</label><select name="docStatus" id="flt-doc"></select></div>
+        <div class="fg"><label>ประเภท</label><select name="txnType"><option value="">ทั้งหมด</option><option value="advance">ทดรองจ่าย</option><option value="reimburse">สำรองจ่าย (เบิกคืน)</option></select></div>
         <div class="fg"><label>เลขที่รายการ</label><input type="text" name="txnId" maxlength="20"></div>
         <div class="fg"><label>เลขที่ใบสำคัญจ่าย</label><input type="text" name="voucherNo" maxlength="50"></div>
         <div class="fg btns">
@@ -209,15 +212,24 @@
       <div class="sec-head"><h2>บันทึกคำขอเบิกใหม่</h2></div>
       <div id="new-noround" class="alert warn hidden">ยังไม่มีรอบเงินสดย่อยที่เปิดอยู่ — กรุณาเปิดรอบในหน้า "รอบเงิน / เติมเงิน" ก่อน</div>
       <form data-form="new" class="panel form" autocomplete="off" style="max-width:760px">
-        <div class="fg"><label>วันที่พนักงานแจ้งขอเบิก *</label><input type="date" name="requestDate" required></div>
+        <div class="fg full"><label>ประเภท *</label>
+          <div class="typesel">
+            <label class="chk"><input type="radio" name="txnType" value="advance" checked> เบิกเงินล่วงหน้า (ทดรองจ่าย) — พนักงานรับเงินไปก่อน แล้วค่อยส่งบิล</label>
+            <label class="chk"><input type="radio" name="txnType" value="reimburse"> พนักงานสำรองจ่ายไปก่อน (เบิกคืน) — พนักงานจ่าย/โอนเงินตัวเองไปแล้ว ถือบิลมาขอคืน</label>
+          </div></div>
+        <div class="fg"><label id="lbl-reqdate">วันที่พนักงานแจ้งขอเบิก *</label><input type="date" name="requestDate" required></div>
         <div class="fg"><label>ชื่อพนักงานผู้ขอเบิก *</label><input type="text" name="requester" list="dl-requesters" maxlength="100" required></div>
         <div class="fg full"><label>รายละเอียด — จะซื้ออะไร / นำเงินไปใช้ทำอะไร *</label><textarea name="description" maxlength="500" required></textarea></div>
         <div class="fg"><label>หมวดค่าใช้จ่าย *</label><select name="category" id="new-cat" required></select></div>
-        <div class="fg"><label>จำนวนเงินที่ขอ (บาท) *</label><input type="number" name="requestedAmount" step="0.01" min="0.01" inputmode="decimal" required></div>
+        <div class="fg"><label id="lbl-reqamt">จำนวนเงินที่ขอ (บาท) *</label><input type="number" name="requestedAmount" step="0.01" min="0.01" inputmode="decimal" required></div>
         <div class="fg full"><label>หมายเหตุ</label><input type="text" name="note" maxlength="500"></div>
-        <div class="fg full"><label class="chk"><input type="checkbox" name="payNow" id="new-paynow"> จ่ายเงินให้พนักงานแล้ว (บันทึกการจ่ายพร้อมกัน)</label></div>
-        <div class="fg paynow hidden"><label>จำนวนเงินที่จ่ายจริง (บาท) *</label><input type="number" name="paidAmount" step="0.01" min="0.01" inputmode="decimal"></div>
-        <div class="fg paynow hidden"><label>วันที่จ่ายเงิน *</label><input type="date" name="paidDate"></div>
+        <div class="fg reimb-only hidden"><label>สถานะเอกสาร *</label><select name="docStatus" id="new-doc"></select></div>
+        <div class="fg reimb-only docother hidden"><label>ระบุสถานะเอกสาร *</label><input type="text" name="docOther" maxlength="100"></div>
+        <div class="fg reimb-only hidden"><label>เลขที่ใบสำคัญจ่าย (ถ้ามี)</label><input type="text" name="voucherNo" maxlength="50"></div>
+        <div class="fg reimb-only hidden"><label>ตำแหน่ง/หมายเหตุเอกสารฉบับจริง</label><input type="text" name="docLocation" maxlength="300"></div>
+        <div class="fg full"><label class="chk"><input type="checkbox" name="payNow" id="new-paynow"> <span id="lbl-paynow">จ่ายเงินให้พนักงานแล้ว (บันทึกการจ่ายพร้อมกัน)</span></label></div>
+        <div class="fg paynow adv-only hidden"><label>จำนวนเงินที่จ่ายจริง (บาท) *</label><input type="number" name="paidAmount" step="0.01" min="0.01" inputmode="decimal"></div>
+        <div class="fg paynow hidden"><label id="lbl-paiddate">วันที่จ่ายเงิน *</label><input type="date" name="paidDate"></div>
         <div class="fg full btns"><button type="submit" class="btn pri">บันทึกคำขอ</button></div>
       </form>
       <datalist id="dl-requesters"></datalist>
@@ -298,7 +310,7 @@
   'use strict';
 
   // ★★★ ใส่ URL ของ Apps Script (ลงท้าย /exec) ที่ได้ตอน Deploy ตรงนี้ ★★★
-  var API_URL = 'https://script.google.com/macros/s/AKfycbyWYVxxcL6f-kkeghQy-Sy64v5GQVLh_s1RTZ96CiuDjF2sTfvkDPLwtWLSDZprOsHxJw/exec';
+  var API_URL = 'https://script.google.com/macros/s/ใส่รหัสของคุณ/exec';
   var TOKEN_KEY = 'vpack_pettycash_token';
 
   // ================================================================
@@ -428,6 +440,7 @@
     var o = {};
     $$('[name]', form).forEach(function (el) {
       if (el.type === 'checkbox') o[el.name] = el.checked;
+      else if (el.type === 'radio') { if (el.checked) o[el.name] = el.value; }
       else o[el.name] = String(el.value || '').trim();
     });
     return o;
@@ -493,6 +506,7 @@
 
     var cats = S.settings.categories.map(function (c) { return opt(c); }).join('');
     setOptions('#new-cat', opt('', '-- เลือกหมวด --') + cats);
+    setOptions('#new-doc', opt('', '-- เลือก --') + S.docStatuses.map(function (d) { return opt(d); }).join(''));
     setOptions('#flt-cat', opt('', 'ทุกหมวด') + cats);
 
     var st = S.statuses;
@@ -522,6 +536,8 @@
     $('#modal').addEventListener('click', function (e) { if (e.target.id === 'modal') closeModal(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('#modal').classList.contains('hidden')) closeModal(); });
     $('#new-paynow').addEventListener('change', togglePayNow);
+    $$('form[data-form="new"] [name=txnType]').forEach(function (r) { r.addEventListener('change', togglePayNow); });
+    $('#new-doc').addEventListener('change', togglePayNow);
     $('#btn-filter-clear').addEventListener('click', function () {
       var f = $('form[data-form="filter"]'); f.reset(); loadTxns();
     });
@@ -599,11 +615,13 @@
       '<dt>เงินทอนที่รับคืน</dt><dd>' + money(s.changeIn) + '</dd>' +
       '<dt><b>เงินสดในมือ (ตามระบบ)</b></dt><dd class="big ' + moneyCls(s.systemCash) + '">' + money(s.systemCash) + ' บาท</dd>' +
       '<dt><b>เงินทดรองค้างเคลียร์</b></dt><dd class="big">' + money(s.openAdvanceAmount) + ' บาท (' + s.cnt.openAdvance + ' รายการ)</dd>' +
+      '<dt><b>ต้องคืนเงินพนักงาน (สำรองจ่าย)</b></dt><dd class="big">' + money(s.reimbPendingAmount) + ' บาท (' + s.cnt.reimbPending + ' รายการ)</dd>' +
       '<dt>ยอดใช้จ่ายจริงในรอบ</dt><dd>' + money(s.actualSpent) + ' บาท</dd>' +
       '<dt>วงเงินเป้าหมาย</dt><dd>' + (d.target > 0 ? money(d.target) + ' บาท' : '<span class="muted">ยังไม่ตั้ง</span>') + '</dd>' +
       '</dl></div>';
     html += '<div class="panel"><h4>สถานะรายการ</h4><dl class="kv">' +
-      '<dt>รอจ่ายเงิน</dt><dd>' + s.cnt.pending + ' รายการ</dd>' +
+      '<dt>รอจ่ายเงิน (ทดรอง)</dt><dd>' + s.cnt.pending + ' รายการ</dd>' +
+      '<dt>รอคืนเงินพนักงาน (เบิกคืน)</dt><dd>' + s.cnt.reimbPending + ' รายการ</dd>' +
       '<dt>จ่ายแล้ว — รอซื้อ/รอส่งบิล</dt><dd>' + s.cnt.paid + ' รายการ</dd>' +
       '<dt>ส่งบิลแล้ว — รอตรวจ/ปิด</dt><dd>' + s.cnt.billed + ' รายการ</dd>' +
       '<dt>รวมจ่ายแล้วยังไม่ปิด</dt><dd><b>' + (s.cnt.paid + s.cnt.billed) + ' รายการ</b></dd>' +
@@ -639,7 +657,7 @@
       '<td class="nowrap">' + esc(t.TxnId) + '</td>' +
       '<td class="nowrap">' + thDate(t.RequestDate) + '</td>' +
       '<td>' + esc(t.Requester) + '</td>' +
-      '<td class="desc">' + esc(t.Description) + (t.Note ? '<div class="muted small">' + esc(t.Note) + '</div>' : '') + '</td>' +
+      '<td class="desc">' + (t.TxnType === 'สำรองจ่าย (เบิกคืน)' ? '<span class="badge b-reimb">เบิกคืน</span> ' : '') + esc(t.Description) + (t.Note ? '<div class="muted small">' + esc(t.Note) + '</div>' : '') + '</td>' +
       (compact ? '' : '<td>' + esc(t.Category) + '</td>') +
       '<td class="r">' + money(t.RequestedAmount) + '</td>' +
       '<td class="r">' + money(t.TotalPaid) + '</td>' +
@@ -655,7 +673,7 @@
   function abtn(act, label, cls) { return '<button type="button" class="btn xs ' + (cls || '') + '" data-act="' + act + '">' + label + '</button> '; }
   function actionButtons(t) {
     var st = S.statuses, b = abtn('view', 'ดู');
-    if (t.Status === st.PENDING) b += abtn('pay', 'จ่ายเงิน', 'pri') + abtn('edit', 'แก้ไข') + abtn('cancel', 'ยกเลิก', 'danger');
+    if (t.Status === st.PENDING) b += abtn('pay', t.TxnType === 'สำรองจ่าย (เบิกคืน)' ? 'คืนเงิน' : 'จ่ายเงิน', 'pri') + abtn('edit', 'แก้ไข') + abtn('cancel', 'ยกเลิก', 'danger');
     else if (t.Status === st.PAID) b += abtn('bill', 'บันทึกบิล', 'pri') + abtn('edit', 'แก้ไข') + abtn('cancel', 'ยกเลิก', 'danger');
     else if (t.Status === st.BILLED) b += abtn('close', 'ปิดรายการ', 'pri') + abtn('bill', 'แก้บิล') + abtn('edit', 'แก้ไข');
     else if (t.Status === st.CLOSED) b += abtn('edit', 'แก้เอกสาร');
@@ -761,6 +779,19 @@
 
   function payModal(t) {
     var reqId = rid();
+    if (t.TxnType === 'สำรองจ่าย (เบิกคืน)') {
+      openModal('คืนเงินพนักงาน (สำรองจ่าย) — ' + t.TxnId,
+        infoBox(t) +
+        fg('จำนวนเงินที่คืน (บาท) — ตามยอดบิล', '<input type="text" readonly value="' + money(t.RequestedAmount) + '">') +
+        fg('วันที่คืนเงิน *', inDate('paidDate', S.today)) +
+        '<div class="fg full muted small">บันทึกแล้วระบบจะปิดรายการให้อัตโนมัติ ถ้ายอดบิลผิดให้กด "แก้ไข" ก่อน</div>',
+        async function (d) {
+          await call('payTransaction', { txnId: t.TxnId, paidAmount: t.RequestedAmount, paidDate: d.paidDate, clientRequestId: reqId });
+          toast('คืนเงินและปิดรายการ ' + t.TxnId + ' แล้ว');
+          closeModal(); afterChange();
+        }, 'บันทึกการคืนเงิน');
+      return;
+    }
     openModal('จ่ายเงินทดรอง — ' + t.TxnId,
       infoBox(t) +
       fg('จำนวนเงินที่จ่ายจริง (บาท) *', inMoney('paidAmount', t.RequestedAmount)) +
@@ -863,6 +894,12 @@
         fg('หมวด *', catSelect(t.Category)) +
         fg('จำนวนเงินที่ขอ (บาท) *', inMoney('requestedAmount', t.RequestedAmount)) +
         fg('หมายเหตุ', inText('note', t.Note, 500), true);
+      if (t.Status === st.PENDING && t.TxnType === 'สำรองจ่าย (เบิกคืน)') {
+        html += fg('สถานะเอกสาร *', docSelect(t.DocStatus)) +
+          '<div class="fg docother hidden"><label>ระบุสถานะเอกสาร *</label>' + inText('docOther', docOtherValue(t.DocStatus), 100) + '</div>' +
+          fg('เลขที่ใบสำคัญจ่าย', inText('voucherNo', t.VoucherNo, 50)) +
+          fg('ตำแหน่ง/หมายเหตุเอกสารฉบับจริง', inText('docLocation', t.DocLocation, 300));
+      }
       if (t.Status === st.PAID) {
         html += fg('จำนวนเงินที่จ่ายจริง (บาท) *', inMoney('paidAmount', t.PaidAmount)) + fg('วันที่จ่ายเงิน *', inDate('paidDate', t.PaidDate));
       }
@@ -883,7 +920,7 @@
       toast('แก้ไข ' + t.TxnId + ' แล้ว');
       closeModal(); afterChange();
     }, 'บันทึกการแก้ไข');
-    if (!early) bindDocOther(form);
+    if (!early || (t.Status === st.PENDING && t.TxnType === 'สำรองจ่าย (เบิกคืน)')) bindDocOther(form);
   }
 
   async function closeTxn(t, btn) {
@@ -900,7 +937,7 @@
 
   async function detailModal(t) {
     var rows = [
-      ['เลขที่รายการ', esc(t.TxnId)], ['รอบ', esc(t.RoundId)], ['สถานะ', statusBadge(t.Status)],
+      ['เลขที่รายการ', esc(t.TxnId)], ['ประเภท', esc(t.TxnType || 'ทดรองจ่าย')], ['รอบ', esc(t.RoundId)], ['สถานะ', statusBadge(t.Status)],
       ['วันที่แจ้งขอเบิก', thDate(t.RequestDate)], ['ผู้ขอเบิก', esc(t.Requester)], ['รายละเอียด', esc(t.Description)],
       ['หมวด', esc(t.Category)], ['จำนวนเงินที่ขอ', money(t.RequestedAmount)], ['จ่ายเงินจริง', money(t.PaidAmount)],
       ['วันที่จ่ายเงิน', thDate(t.PaidDate)], ['จ่ายเพิ่ม', money(t.ExtraPaid)], ['ยอดใช้จริงตามบิล', money(t.ActualAmount)],
@@ -923,11 +960,21 @@
   // ================================================================
   // บันทึกคำขอใหม่
   // ================================================================
+  function isNewReimb() { var r = $('form[data-form="new"] [name=txnType]:checked'); return r && r.value === 'reimburse'; }
   function togglePayNow() {
-    var on = $('#new-paynow').checked;
     var f = $('form[data-form="new"]');
-    $$('.paynow', f).forEach(function (el) { el.classList.toggle('hidden', !on); });
-    f.elements.paidAmount.required = on;
+    var reimb = isNewReimb(), on = $('#new-paynow').checked;
+    $('#lbl-reqdate').textContent = reimb ? 'วันที่พนักงานจ่ายเงิน (วันที่ในบิล) *' : 'วันที่พนักงานแจ้งขอเบิก *';
+    $('#lbl-reqamt').textContent = reimb ? 'ยอดตามบิล — เงินที่ต้องคืนพนักงาน (บาท) *' : 'จำนวนเงินที่ขอ (บาท) *';
+    $('#lbl-paynow').textContent = reimb ? 'คืนเงินให้พนักงานแล้ว (ระบบจะปิดรายการให้)' : 'จ่ายเงินให้พนักงานแล้ว (บันทึกการจ่ายพร้อมกัน)';
+    $('#lbl-paiddate').textContent = reimb ? 'วันที่คืนเงิน *' : 'วันที่จ่ายเงิน *';
+    $$('.reimb-only', f).forEach(function (el) { el.classList.toggle('hidden', !reimb); });
+    var other = reimb && f.elements.docStatus.value === 'อื่น ๆ';
+    f.querySelector('.docother').classList.toggle('hidden', !other);
+    f.elements.docStatus.required = reimb;
+    f.elements.docOther.required = other;
+    $$('.paynow', f).forEach(function (el) { el.classList.toggle('hidden', !on || (reimb && el.classList.contains('adv-only'))); });
+    f.elements.paidAmount.required = on && !reimb;
     f.elements.paidDate.required = on;
     if (on) {
       if (!f.elements.paidAmount.value) f.elements.paidAmount.value = f.elements.requestedAmount.value;
@@ -952,7 +999,8 @@
       var d = formData(form);
       run(btn, async function () {
         if (num(d.requestedAmount) <= 0) throw new Error('จำนวนเงินที่ขอต้องมากกว่า 0');
-        if (d.payNow && num(d.paidAmount) <= 0) throw new Error('จำนวนเงินที่จ่ายต้องมากกว่า 0');
+        if (d.payNow && d.txnType !== 'reimburse' && num(d.paidAmount) <= 0) throw new Error('จำนวนเงินที่จ่ายต้องมากกว่า 0');
+        if (d.txnType === 'reimburse' && d.payNow && !confirm('ยืนยันคืนเงินให้ ' + d.requester + ' ' + money(d.requestedAmount) + ' บาท ?')) return;
         d.clientRequestId = form.dataset.rid;
         var res = await call('createTransaction', d);
         toast('บันทึกคำขอ ' + res.txnId + ' แล้ว (' + res.status + ')');
@@ -1166,7 +1214,8 @@
       '<dt>เงินสดตามระบบ ณ ' + thDate(r.to) + '</dt><dd>' + money(r.systemCash) + '</dd>' +
       '<dt>ยอดเงินสดที่นับได้จริง</dt><dd>' + (r.count ? money(r.count.CountedAmount) + ' (' + thDate(r.count.CountDate) + ')' : '<span class="muted">ยังไม่มี</span>') + '</dd>' +
       '<dt>วงเงินเป้าหมาย</dt><dd>' + (r.target > 0 ? money(r.target) : '<span class="muted">ยังไม่ตั้ง</span>') + '</dd>' +
-      '<dt><b>ยอดแนะนำให้เติม</b></dt><dd class="big">' + money(r.suggested) + ' บาท <span class="muted small">(วงเงินเป้าหมาย − ' + esc(r.cashBaseLabel) + ')</span></dd>' +
+      '<dt>ต้องคืนเงินพนักงาน (สำรองจ่าย)</dt><dd>' + money(r.reimbTotal) + '</dd>' +
+      '<dt><b>ยอดแนะนำให้เติม</b></dt><dd class="big">' + money(r.suggested) + ' บาท <span class="muted small">(วงเงินเป้าหมาย − ' + esc(r.cashBaseLabel) + ' + เงินที่ต้องคืนพนักงาน)</span></dd>' +
       '</dl></div>' +
       (r.warnings.length ? '<div class="fg full">' + r.warnings.map(function (w) { return '<div class="alert warn">⚠ ' + esc(w) + '</div>'; }).join('') + '</div>' : '') +
       fg('จำนวนเงินที่ขอเติม (บาท) * — แก้ไขได้', inMoney('requestedTopup', r.suggested.toFixed(2), '0')) +
@@ -1186,7 +1235,7 @@
   function reportHtml(r) {
     var itemRows = r.items.map(function (t, i) {
       return '<tr><td class="r">' + (i + 1) + '</td><td class="nowrap">' + thDate(t.PaidDate) + '</td><td class="nowrap">' + esc(t.TxnId) + '</td><td>' + esc(t.Requester) + '</td>' +
-        '<td>' + esc(t.Description) + (t.Status === S.statuses.CANCELLED ? ' <i>(ยกเลิก)</i>' : '') + '</td>' +
+        '<td>' + (t.TxnType === 'สำรองจ่าย (เบิกคืน)' ? '[เบิกคืน] ' : '') + esc(t.Description) + (t.Status === S.statuses.CANCELLED ? ' <i>(ยกเลิก)</i>' : '') + '</td>' +
         '<td class="r">' + money(t.TotalPaid) + '</td><td class="r">' + money(t.ActualAmount) + '</td><td class="r">' + money(t.ChangeReturned) + '</td>' +
         '<td>' + esc(t.DocStatus || (t.Status === S.statuses.PAID ? 'รอบิล' : '-')) + (t.VoucherNo ? '<br><span class="small">' + esc(t.VoucherNo) + '</span>' : '') + '</td></tr>';
     }).join('');
@@ -1208,7 +1257,8 @@
       '<tr><td>ส่วนต่าง (นับจริง − ตามระบบ ณ วันที่นับ)' + (c && c.Note ? '<br><span class="small">' + esc(c.Note) + '</span>' : '') + '</td><td class="r ' + (c && Number(c.Difference) ? 'neg' : '') + '">' + (c ? money(c.Difference) : '-') + '</td></tr>' +
       '<tr><td>เงินทดรองที่ยังไม่ปิด</td><td class="r">' + money(r.openAdvTotal) + '</td></tr>' +
       '<tr><td>วงเงินสดย่อยเป้าหมาย</td><td class="r">' + (r.target > 0 ? money(r.target) : '-') + '</td></tr>' +
-      '<tr><td>ยอดแนะนำให้เติม (เป้าหมาย − ' + esc(r.cashBaseLabel) + ')</td><td class="r">' + money(r.suggested) + '</td></tr>' +
+      '<tr><td>เงินที่ต้องคืนพนักงาน (สำรองจ่าย ยังไม่ได้คืน)</td><td class="r">' + money(r.reimbTotal) + '</td></tr>' +
+      '<tr><td>ยอดแนะนำให้เติม (เป้าหมาย − ' + esc(r.cashBaseLabel) + ' + เงินที่ต้องคืนพนักงาน)</td><td class="r">' + money(r.suggested) + '</td></tr>' +
       '</tbody></table>' +
       (r.requestedTopup !== undefined ? '<div class="request">จำนวนเงินที่ขอเติม: <b>' + money(r.requestedTopup) + ' บาท</b></div>' : '') +
       (r.noteToManager ? '<div><b>หมายเหตุสำหรับหัวหน้า:</b> ' + esc(r.noteToManager).replace(/\n/g, '<br>') + '</div>' : '') +
@@ -1221,6 +1271,12 @@
         r.pendingDocs.map(function (t) {
           return '<tr><td>' + esc(t.TxnId) + '</td><td>' + esc(t.Requester) + '</td><td>' + esc(t.Description) + '</td><td>' + esc(t.Status) + '</td><td>' + esc(t.DocStatus || 'รอบิล') + '</td><td>' + esc(t.DocLocation) + '</td></tr>';
         }).join('') + '</tbody></table>';
+    }
+    if (r.reimbPending.length) {
+      html += '<h4>พนักงานสำรองจ่าย — รอคืนเงิน (' + r.reimbPending.length + ')</h4><table class="tbl"><thead><tr><th>เลขที่</th><th>วันที่ในบิล</th><th>พนักงาน</th><th>รายละเอียด</th><th class="r">ยอดบิล</th><th>เอกสาร</th></tr></thead><tbody>' +
+        r.reimbPending.map(function (t) {
+          return '<tr><td>' + esc(t.TxnId) + '</td><td>' + thDate(t.RequestDate) + '</td><td>' + esc(t.Requester) + '</td><td>' + esc(t.Description) + '</td><td class="r">' + money(t.RequestedAmount) + '</td><td>' + esc(t.DocStatus) + '</td></tr>';
+        }).join('') + '</tbody><tfoot><tr><td colspan="4" class="r">รวมต้องคืน</td><td class="r">' + money(r.reimbTotal) + '</td><td></td></tr></tfoot></table>';
     }
     if (r.openAdvances.length) {
       html += '<h4>รายการเงินทดรองที่ยังไม่ปิด (' + r.openAdvances.length + ')</h4><table class="tbl"><thead><tr><th>เลขที่</th><th>วันที่จ่าย</th><th>ผู้ขอเบิก</th><th>รายละเอียด</th><th class="r">จ่าย</th><th class="r">คืนแล้ว</th><th class="r">ค้างเคลียร์</th></tr></thead><tbody>' +

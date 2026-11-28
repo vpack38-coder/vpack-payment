@@ -527,6 +527,11 @@
   // ================================================================
   // เรียก Apps Script
   // ================================================================
+  /** ข้อมูลหน้าแรกล่าสุด: ถ้าเพิ่งบันทึก เซิร์ฟเวอร์ส่งมาให้แล้ว ไม่ต้องขอใหม่ */
+  function initData() {
+    if (S.freshInit) { var d = S.freshInit; S.freshInit = null; return Promise.resolve(d); }
+    return call('getInitialData');
+  }
   function getToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
   function setToken(t) { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
 
@@ -545,7 +550,7 @@
 
   async function call(fn, arg) {
     var res = await post({ action: fn, token: getToken(), payload: arg === undefined ? null : arg });
-    if (res && res.ok) return res.data;
+    if (res && res.ok) { if (res.init) S.freshInit = res.init; return res.data; }
     if (res && res.code === 'AUTH') { setToken(''); showLogin(res.error); }
     throw new Error((res && res.error) || 'เกิดข้อผิดพลาด');
   }
@@ -762,7 +767,7 @@
   /** หลังบันทึกข้อมูล: โหลดข้อมูลหลักใหม่ แล้วโหลดหน้าปัจจุบัน */
   async function afterChange() {
     try {
-      var d = await call('getInitialData');
+      var d = await initData();
       applyInit(d);
       if (currentView() === 'dashboard') renderDashboard(d.dashboard);
       else if (LOADERS[currentView()] && currentView() !== 'new' && currentView() !== 'report') LOADERS[currentView()]();
@@ -1637,7 +1642,7 @@
       (voucherId ? '<button type="button" class="ebtn ebtn-voucher" data-e="voucher" data-v="' + esc(voucherId) + '">🖨 พิมพ์ใบสำคัญจ่าย</button> ' : '') +
       '<button type="button" class="ebtn ebtn-pri" data-e="home">กลับหน้าแรก</button></div>' + (extraHtml || '');
     window.scrollTo(0, 0);
-    E.refreshing = call('getInitialData').then(function (d) { applyInit(d); }).catch(function () {}).then(function () { E.refreshing = null; });
+    E.refreshing = initData().then(function (d) { applyInit(d); }).catch(function () {}).then(function () { E.refreshing = null; });
   }
 
   // ---------- ช่องกรอกที่ใช้ซ้ำ ----------

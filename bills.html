@@ -1593,7 +1593,7 @@ function openVEditor(v){
   $('#vTitle').textContent = gv ? (v.Id ? 'ใบสำคัญจ่ายทั่วไป ' + v.no + (v.status === 'ยกเลิก' ? ' (ยกเลิกแล้ว)' : '') : 'สร้างใบสำคัญจ่ายทั่วไป') : 'ใบสำคัญจ่าย';
   $('#vInfo').innerHTML = gv ? 'ค่าใช้จ่ายที่จ่ายจากบัญชีบริษัท (ไม่ได้มาจากใบวางบิล) — กด 💾 บันทึก แล้วเก็บไว้ในระบบ ค้นย้อนหลังได้'
     : v.rows.map(r => `${esc(r['ชื่อผู้จำหน่าย'])} · ${esc(refFmt(r['เลขที่อ้างอิง']))} · ${money(r['ยอดเงิน'])}`).join('<br>');
-  $('#eNo').value = v.no || (gv ? '' : nextVoucherNo(v.date));     // เลขรันภายในระบบ (ไม่พิมพ์ลงใบ)
+  $('#eNo').value = v.no || (gv ? '' : nextVoucherNo(v.date, [], v.method));     // เลขรันภายในระบบ (ไม่พิมพ์ลงใบ)
   $('#eNo').placeholder = gv ? 'ระบบออกเลขให้ตอนบันทึก' : '';
   $('#eDate').value = v.date; $('#ePayee').value = v.payee || '';
   $('#eMethod').value = v.method; $('#eBank').value = v.bank || ''; $('#eChk').value = v.chk || '';
@@ -1653,6 +1653,11 @@ function calcV(){
 $('#eLines').addEventListener('input', calcV);
 $('#eLines').addEventListener('change', e => { if(e.target.classList.contains('n') && e.target.value.trim() !== '') e.target.value = m2(round2(toNum(e.target.value))); });
 $('#eClose').onclick = () => $('#vOverlay').classList.remove('open');
+// เปลี่ยนวันที่ในใบที่ยังไม่มีเลข -> ออกเลขตามเดือนของวันที่ใหม่
+$('#eDate').addEventListener('input', () => {
+  if(!curV || curV.no || curV.kind === 'gv') return;
+  if(toYMD($('#eDate').value)) $('#eNo').value = nextVoucherNo($('#eDate').value, [], $('#eMethod').value);
+});
 // พิมพ์เลขที่ใบเสร็จ -> ใส่บรรทัด "ใบเสร็จเลขที่ ..." ในช่องรายการให้ทันที (เฉพาะใบจากวางบิล)
 $('#eReceipt').addEventListener('input', () => {
   if(curV && curV.kind === 'gv') return;
@@ -1663,6 +1668,7 @@ $('#eMethod').onchange = () => {
   const m = $('#eMethod').value;
   [...$('#eLines tbody').querySelectorAll('tr td:first-child input')].forEach(i => { if(PAYRE.test(i.value.trim())) i.value = PAYLBL[m]; });
   if(m !== 'เงินสด' && !$('#eBank').value) $('#eBank').value = defaultBank();
+  if(curV && !curV.no && curV.kind !== 'gv' && toYMD($('#eDate').value)) $('#eNo').value = nextVoucherNo($('#eDate').value, [], m);
   methodUi(); calcV();
 };
 // เลือก "จ่ายให้" จากรายชื่อเจ้าหนี้ -> ใส่รายการจ่ายประจำให้
@@ -2086,16 +2092,19 @@ function voucherPage(v, mode){
   }
   return `<div class="pg">${out.join('')}</div>`;
 }
-// ---------- เลขที่ใบสำคัญจ่าย: PV + ปี พ.ศ. 2 หลัก + เดือน + ลำดับ เช่น PV6912-001 (เริ่มใหม่ทุกเดือน) ----------
-function noPrefix(dateText){ const p = parseDateAny(dateText) || parseDateAny(todayBE()); return `PV${String(p.y + 543).slice(-2)}${pad2(p.m)}-`; }
+// ---------- เลขที่ใบสำคัญจ่าย: JC/PC + ปี พ.ศ. 2 หลัก + เดือน + ลำดับ เช่น JC6912-001 (เริ่มใหม่ทุกเดือน แยกตามสมุด) ----------
+// ตัวหน้าตามสมุดรายวัน Autoflight: JC = เช็ค-รับ/จ่าย (เช็ค / โอน / หักบัญชี) · PC = เงินสดจ่าย
+const bookOf = method => method === 'เงินสด' ? 'PC' : 'JC';
+function noPrefix(dateText, method){ const p = parseDateAny(dateText) || parseDateAny(todayBE()); return `${bookOf(method)}${String(p.y + 543).slice(-2)}${pad2(p.m)}-`; }
 function lastNoLocal(){ try{ return JSON.parse(localStorage.getItem('bp_vno') || '{}'); }catch(e){ return {}; } }
 function rememberNo(no){
-  const m = String(no).match(/^(PV\d{4}-)(\d+)$/); if(!m) return;
+  const m = String(no).match(/^([A-Z]{2}\d{4}-)(\d+)$/); if(!m) return;
   const o = lastNoLocal(); if(!(o[m[1]] >= +m[2])){ o[m[1]] = +m[2]; try{ localStorage.setItem('bp_vno', JSON.stringify(o)); }catch(e){} }
 }
-function nextVoucherNo(dateText, extra = []){
-  const pre = noPrefix(dateText);
-  let max = lastNoLocal()[pre] || 0;
+function nextVoucherNo(dateText, extra = [], method = 'เช็ค'){
+  const pre = noPrefix(dateText, method);
+  let max = 0;   // นับจากฐานข้อมูลเท่านั้น (ล้างเลขในฐานข้อมูลแล้ว จะเริ่มนับใหม่ได้จริง)
+  try{ localStorage.removeItem('bp_vno'); }catch(e){}
   rows.map(r => String(r['เลขที่ใบสำคัญจ่าย'] || '')).concat(gvs.map(g => g.No), extra).forEach(n => { if(n.startsWith(pre)){ const k = parseInt(n.slice(pre.length), 10); if(k > max) max = k; } });
   return pre + String(max + 1).padStart(3, '0');
 }
@@ -2104,7 +2113,7 @@ async function assignNumbers(list){
   const given = [], items = [];
   list.slice().sort((a, b) => a.sortDate.localeCompare(b.sortDate)).forEach(v => {
     if(v.no) return;
-    v.no = nextVoucherNo(v.date, given); given.push(v.no); rememberNo(v.no);
+    v.no = nextVoucherNo(v.date, given, v.method); given.push(v.no); rememberNo(v.no);
     v.rows.forEach(r => items.push({ rowId: r.rowId, _check: checkOf(r), 'เลขที่ใบสำคัญจ่าย': v.no }));
   });
   if(items.length){ const res = await postApi({ action: 'pay', items }); if(res && res.success === false) toast((res.errors || [])[0] || 'บันทึกเลขที่ไม่สำเร็จ', true); try{ rows = await fetchRows(); render(); }catch(e){} }

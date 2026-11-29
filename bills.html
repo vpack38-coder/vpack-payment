@@ -566,15 +566,9 @@
     <div class="row vcalc" id="eCalc">
       <b>ช่วยคำนวณ</b>
       <label>รายการ</label><input type="text" id="cDesc" placeholder="เช่น ค่าโทรศัพท์" style="width:150px">
-      <label>ยอดก่อน VAT</label><input type="text" id="cBase" inputmode="decimal" style="width:100px">
       <label><input type="checkbox" id="cVat" checked> VAT 7%</label>
-      <select id="cWht">
-        <option value="">ไม่หัก ณ ที่จ่าย</option>
-        <option value="1|ค่าขนส่ง 1%">หัก 1% ค่าขนส่ง</option>
-        <option value="2|ค่าโฆษณา 2%">หัก 2% ค่าโฆษณา</option>
-        <option value="3|ค่าบริการ 3%">หัก 3% ค่าบริการ</option>
-        <option value="5|ค่าเช่า 5%">หัก 5% ค่าเช่า</option>
-      </select>
+      <span id="cRows"></span>
+      <button class="btn-ghost btn-small" id="cAddRow" title="บิลเดียวมีหัก ณ ที่จ่ายหลายอัตรา เช่น ค่าเช่า 5% + ค่าบริการ 3%">＋ อีกอัตรา</button>
       <button class="btn-ghost btn-small" id="cApply">ใส่ในรายการ ↓</button>
     </div>
     <table class="impT" id="eLines">
@@ -630,7 +624,7 @@
       <div class="field" style="flex:.7"><label>รหัสบัญชี</label><input type="text" id="vnAcct"></div>
     </div>
     <div class="field-row">
-      <div class="field"><label>ประเภทหัก ณ ที่จ่าย</label><input type="text" id="vnWht" list="whtList" placeholder="เช่น ค่าบริการ 3%"></div>
+      <div class="field"><label>ประเภทหัก ณ ที่จ่าย (หลายอัตราคั่นด้วย ,)</label><input type="text" id="vnWht" list="whtList" placeholder="เช่น ค่าเช่า 5%, ค่าบริการ 3%"></div>
       <div class="field"><label>เลขประจำตัวผู้เสียภาษี</label><input type="text" id="vnTax" inputmode="numeric"></div>
       <div class="field"><label>โทรศัพท์</label><input type="text" id="vnPhone"></div>
     </div>
@@ -1600,7 +1594,7 @@ function openVEditor(v){
   $('#eChkDate').value = v.chkDate || ''; $('#eReceipt').value = v.receipt || '';
   $('#eCat').value = v.category || ''; $('#eNote').value = v.note || '';
   $('#eCalc').style.display = gv ? '' : 'none';
-  $('#cDesc').value = v.category || ''; $('#cBase').value = '';
+  $('#cDesc').value = v.category || ''; setCalcRows(['']);
   setLines(v.lines);
   const oneVendor = !gv && v.vkeys.length === 1;
   $('#eRememberLine').style.display = oneVendor ? '' : 'none';
@@ -1680,24 +1674,41 @@ $('#ePayee').addEventListener('input', () => {
   const first = $('#eLines tbody input');
   if(ven.desc && !first.value.trim()){ first.value = ven.desc; $('#eLines tbody tr td:nth-child(2) input').value = ven.acct || ''; }
   if(ven.desc && !$('#cDesc').value.trim()) $('#cDesc').value = ven.desc;
-  if(ven.whtLabel){ const o = [...$('#cWht').options].find(o => o.value.split('|')[1] === ven.whtLabel); if(o) $('#cWht').value = o.value; }
+  if(ven.whtLabel) setCalcRows(ven.whtLabel.split(/\s*[,+\/]\s*/).filter(Boolean).slice(0, 3));
 });
 $('#eCat').addEventListener('input', () => {
   const c = $('#eCat').value.trim(), first = $('#eLines tbody input');
   if(c && !$('#cDesc').value.trim()) $('#cDesc').value = c;
   if(c && !first.value.trim() && CATS.includes(c)) first.value = c;
 });
-// ช่วยคำนวณ: ยอดก่อน VAT + VAT 7% - หัก ณ ที่จ่าย
+// ช่วยคำนวณ: ยอดก่อน VAT (แยกได้สูงสุด 3 ส่วนตามอัตราหัก ณ ที่จ่าย) + VAT 7% - หัก ณ ที่จ่าย
+const WHT_OPTS = [['', 'ไม่หัก ณ ที่จ่าย'], ['1|ค่าขนส่ง 1%', 'หัก 1% ค่าขนส่ง'], ['2|ค่าโฆษณา 2%', 'หัก 2% ค่าโฆษณา'], ['3|ค่าบริการ 3%', 'หัก 3% ค่าบริการ'],
+  ['3|ค่าจ้างทำของ 3%', 'หัก 3% ค่าจ้างทำของ'], ['5|ค่าเช่า 5%', 'หัก 5% ค่าเช่า']];
+function setCalcRows(labels){
+  $('#cRows').innerHTML = labels.map((lb, i) => `<span class="crow" style="white-space:nowrap;margin-right:6px">${i ? '+ ' : ''}<label>ยอดก่อน VAT</label>
+    <input type="text" class="cBase" inputmode="decimal" style="width:95px">
+    <select class="cWht">${WHT_OPTS.map(([v, t]) => `<option value="${esc(v)}"${v && v.split('|')[1] === lb ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></span>`).join('');
+  $('#cAddRow').style.display = labels.length >= 3 ? 'none' : '';
+}
+$('#cAddRow').onclick = () => {
+  const cur = [...document.querySelectorAll('#cRows .crow')].map(r => ({ b: r.querySelector('.cBase').value, w: r.querySelector('.cWht').value }));
+  setCalcRows(cur.map(c => (c.w.split('|')[1] || '')).concat(['']));
+  document.querySelectorAll('#cRows .crow').forEach((r, i) => { if(cur[i]){ r.querySelector('.cBase').value = cur[i].b; r.querySelector('.cWht').value = cur[i].w; } });
+};
 $('#cApply').onclick = () => {
-  const base = round2(toNum($('#cBase').value));
-  if(!base){ toast('กรอกยอดก่อน VAT', true); return; }
+  const parts = [...document.querySelectorAll('#cRows .crow')].map(r => {
+    const base = round2(toNum(r.querySelector('.cBase').value)), [rate, label] = (r.querySelector('.cWht').value || '').split('|');
+    return { base, label: rate ? label : '', wht: rate ? round2(base * Number(rate) / 100) : 0 };
+  }).filter(x => x.base);
+  if(!parts.length){ toast('กรอกยอดก่อน VAT', true); return; }
+  const base = round2(parts.reduce((t, x) => t + x.base, 0));
   const vat = $('#cVat').checked ? round2(base * 0.07) : 0;
-  const [rate, label] = ($('#cWht').value || '').split('|');
-  const wht = rate ? round2(base * Number(rate) / 100) : 0;
+  const wht = round2(parts.reduce((t, x) => t + x.wht, 0));
+  const labels = [...new Set(parts.filter(x => x.wht).map(x => x.label))];
   const L = blankLines(), old = readV().lines[0];
   L[0] = { t: $('#cDesc').value.trim() || $('#eCat').value.trim() || 'ค่าใช้จ่าย', a: old.a || '', dr: base, cr: '' };
   if(vat) L[1] = { t: 'ภาษีซื้อ', a: '', dr: vat, cr: '' };
-  if(wht) L[2] = { t: `ภาษีเงินได้นิติบุคคลหัก ณ ที่จ่าย (${label})`, a: '', dr: '', cr: wht };
+  if(wht) L[2] = { t: `ภาษีเงินได้นิติบุคคลหัก ณ ที่จ่าย (${labels.join(', ')})`, a: '', dr: '', cr: wht };
   L[4] = { t: PAYLBL[$('#eMethod').value], a: '', dr: '', cr: round2(base + vat - wht) };
   setLines(L); calcV();
 };

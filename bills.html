@@ -1509,11 +1509,11 @@ function makeVoucher(key, list){
   if(receipt) putReceipt(L, receipt);
   return {
     key, rows: list, vkeys: [...byV.keys()], hasDesc,
-    date: fmtDate(r0['วันนัดจ่าย']) || fmtDate(r0['วันที่รับ']),
+    date: fmtDate(r0['วันที่รับ']) || fmtDate(r0['วันนัดจ่าย']),   // ลงวันที่ตามวันที่เจ้าหนี้มารับจริง (ยังไม่มา = วันนัดจ่าย)
     payee: payees.join(', '), lines: L, receipt, no: [...new Set(list.map(r => String(r['เลขที่ใบสำคัญจ่าย'] || '').trim()).filter(Boolean))][0] || '', method: isChk ? 'เช็ค' : 'เงินสด',
     bank: isChk ? (r0['ธนาคาร-สาขา'] || defaultBank()) : '',
     chk: isChk ? String(r0['เลขที่เช็ค'] || '') : '', chkDate: isChk ? fmtDate(r0['วันที่ในเช็ค']) : '',
-    net, sortDate: toYMD(r0['วันที่ในเช็ค']) || toYMD(r0['วันที่รับ']) || ''
+    net, sortDate: toYMD(r0['วันที่รับ']) || toYMD(r0['วันนัดจ่าย']) || toYMD(r0['วันที่ในเช็ค']) || ''
   };
 }
 
@@ -2092,9 +2092,9 @@ function voucherPage(v, mode){
   }
   return `<div class="pg">${out.join('')}</div>`;
 }
-// ---------- เลขที่ใบสำคัญจ่าย: JC/PC + ปี พ.ศ. 2 หลัก + เดือน + ลำดับ เช่น JC6912-001 (เริ่มใหม่ทุกเดือน แยกตามสมุด) ----------
-// ตัวหน้าตามสมุดรายวัน Autoflight: JC = เช็ค-รับ/จ่าย (เช็ค / โอน / หักบัญชี) · PC = เงินสดจ่าย
-const bookOf = method => method === 'เงินสด' ? 'PC' : 'JC';
+// ---------- เลขที่ใบสำคัญจ่าย: PC + ปี พ.ศ. 2 หลัก + เดือน + ลำดับ เช่น JC6912-001 (เริ่มใหม่ทุกเดือน แยกตามสมุด) ----------
+// ตัวหน้าตามสมุดรายวัน Autoflight: PC = สมุดเงินสดจ่าย (ทุกวิธีจ่าย — JC ใน Autoflight มาจากระบบเช็คของโปรแกรม ไม่ได้ใช้ที่นี่)
+const bookOf = () => 'PC';
 function noPrefix(dateText, method){ const p = parseDateAny(dateText) || parseDateAny(todayBE()); return `${bookOf(method)}${String(p.y + 543).slice(-2)}${pad2(p.m)}-`; }
 function lastNoLocal(){ try{ return JSON.parse(localStorage.getItem('bp_vno') || '{}'); }catch(e){ return {}; } }
 function rememberNo(no){

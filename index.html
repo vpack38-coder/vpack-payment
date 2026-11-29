@@ -367,6 +367,7 @@
     background: #fde7c8; border-left: 6px solid #e08a00; border-radius: 16px; padding: 10px 16px; color: #7a4a00; font-size: 16px; box-shadow: var(--clay-sm); }
   .e-lowbar b { font-size: 18px; color: #b35c00; }
   .e-lowbar .ebtn-pri { --t: #d0735e; }
+  .e-line-tag { display: inline-block; background: #06c755; color: #fff; font-weight: bold; font-size: 12.5px; padding: 1px 8px; border-radius: 10px; }
   .e-pockets { grid-column: 1 / -1; display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
   .e-pocket { background: rgba(255,255,255,.6); border-radius: 12px; padding: 4px 12px; font-size: 15px; color: #7a4a38; }
   .e-pocket b { font-size: 16px; color: #8a3f28; }
@@ -584,6 +585,10 @@
         <div class="fg"></div>
         <div class="fg full btns"><button type="submit" class="btn pri">บันทึกการตั้งค่า</button></div>
       </form>
+      <div class="panel admin-only-panel" id="line-panel" style="max-width:1000px">
+        <h4>📲 ขอเบิกเงินผ่าน LINE (เฉพาะผู้ดูแลระบบ)</h4>
+        <div id="line-body" class="muted">กำลังโหลด...</div>
+      </div>
       <div class="panel" style="max-width:760px">
         <h4>เปลี่ยนรหัสผ่าน (ของผู้ใช้ที่ล็อกอินอยู่)</h4>
         <div class="filters">
@@ -656,7 +661,7 @@
     function today_() { return bkk(false); }
     function now_() { return bkk(true); }
     const TZ = 'Asia/Bangkok';
-    const APP_VERSION = '3.2';
+    const APP_VERSION = '3.3';
     const MAX_AMOUNT = 10000000; // กันพิมพ์ตัวเลขผิดหลัก
     const STATUS = Object.freeze({
       PENDING: 'รอจ่ายเงิน',
@@ -1164,7 +1169,7 @@
     return SB;
   }
   var TABLES = { Settings: ['pc_settings', 'Key'], Rounds: ['pc_rounds', 'RoundId'], Transactions: ['pc_txns', 'TxnId'], Topups: ['pc_topups', 'TopupId'],
-    CashCounts: ['pc_counts', 'CountId'], Reports: ['pc_reports', 'ReportId'], AuditLog: ['pc_audit', 'Id'] };
+    CashCounts: ['pc_counts', 'CountId'], Reports: ['pc_reports', 'ReportId'], AuditLog: ['pc_audit', 'Id'], Staff: ['pc_staff', 'StaffId'] };
   var CORE_TABLES = ['Settings', 'Rounds', 'Transactions', 'Topups', 'CashCounts', 'Reports'];
   var dataAt = 0, dataUser = '';
   function isAuthErr(e) { var m = String(e && (e.message || e.code) || ''); return /JWT|jwt|401|not authenticated|เข้าสู่ระบบ|PGRST301/.test(m); }
@@ -1269,6 +1274,7 @@
           throw new Error(/Invalid login/i.test(m) ? 'รหัสผ่านไม่ถูกต้อง' : /rate|too many/i.test(m) ? 'ใส่รหัสผิดหลายครั้ง กรุณารอสักครู่แล้วลองใหม่' : niceErr(res.error));
         }
         try { localStorage.setItem(LAST_USER_KEY, em); } catch (e2) {}
+        startAutoRefresh();
         $('#login').classList.add('hidden');
         $('#login-pw').value = '';
         loadInit(true);
@@ -1364,7 +1370,24 @@
         setStale(true);
       }
       loadInit(true);
+      startAutoRefresh();
     } else showLogin('');
+  }
+  /** ดึงข้อมูลใหม่อัตโนมัติ (คำขอใหม่จาก LINE จะโผล่เอง) — ทุก 1 นาที และทุกครั้งที่กลับมาที่หน้าต่างนี้ */
+  var autoTimer = null, lastAuto = Date.now();
+  function canAuto() {
+    var login = document.getElementById('login');
+    var modal = document.getElementById('modal');
+    return document.visibilityState === 'visible' && !(login && !login.classList.contains('hidden')) &&
+      !(modal && !modal.classList.contains('hidden')) && !E.form && !(E.state && E.state.pickList) && !document.getElementById('e-prov') &&
+      ((getMode() === 'easy' && $('#e-tab-home') && $('#e-tab-home').classList.contains('sel')) || (getMode() !== 'easy' && currentView() === 'dashboard'));
+  }
+  function autoRefresh() { if (canAuto()) { lastAuto = Date.now(); loadInit(false); } }
+  function startAutoRefresh() {
+    if (autoTimer) return;
+    autoTimer = setInterval(autoRefresh, 60000);
+    window.addEventListener('focus', function () { if (Date.now() - lastAuto > 15000) autoRefresh(); });
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && Date.now() - lastAuto > 15000) autoRefresh(); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
@@ -1479,7 +1502,7 @@
     rounds: function () { loadRounds(); },
     report: function () { loadReports(); },
     audit: function () { loadAudit(); },
-    settings: function () { fillSettings(); fillVoucherSettings(); }
+    settings: function () { fillSettings(); fillVoucherSettings(); renderLinePanel(); }
   };
 
   function currentView() { var b = $('#tabs button.active'); return b ? b.dataset.view : 'dashboard'; }
@@ -1718,7 +1741,15 @@
     'del-topup': function (id, btn) { delRecord('topup', id, 'เงินเข้ากองกลาง', btn); },
     'del-count': function (id, btn) { delRecord('count', id, 'การนับเงิน', btn); },
     'del-report': function (id, btn) { delRecord('report', id, 'รายงาน', btn); },
-    'del-round': function (id, btn) { delRecord('round', id, 'รอบ', btn); }
+    'del-round': function (id, btn) { delRecord('round', id, 'รอบ', btn); },
+    'st-unbind': function (id, btn) {
+      if (!confirm('ยกเลิกการผูก LINE ของพนักงาน ' + id + ' ?\nพนักงานต้องเลือกชื่อใหม่ครั้งถัดไปที่เปิดหน้าขอเบิก')) return;
+      run(btn, async function () { await call('unbindStaff', { staffId: id, clientRequestId: rid() }); toast('ยกเลิกการผูกแล้ว'); renderLinePanel(); });
+    },
+    'st-active': function (id, btn) {
+      var on = btn.textContent.indexOf('เปิด') === 0;
+      run(btn, async function () { await call('setStaffActive', { staffId: id, active: on, clientRequestId: rid() }); renderLinePanel(); });
+    }
   };
 
   function payModal(t) {
@@ -2362,6 +2393,42 @@
     if (how === 'pdf') return exportPdf(sp.title, sp.html, sp.orient);
     if (how === 'png') return exportPng(sp.title, sp.html, sp.orient);
   }
+  async function renderLinePanel() {
+    var box = $('#line-body'), panel = $('#line-panel');
+    if (!isAdmin()) { panel.classList.add('hidden'); return; }
+    panel.classList.remove('hidden');
+    try {
+      var staff = await fetchAll('Staff');
+      var sm = {}; (CORE.getData().Settings || []).forEach(function (r) { sm[r.Key] = r.Value; });
+      var liff = sm.liffId || '', notify = String(sm.notifyStaff || '').split(',').map(function (x) { return x.trim(); });
+      var link = liff ? 'https://liff.line.me/' + liff : '';
+      box.className = '';
+      box.innerHTML =
+        '<div class="filters"><div class="fg"><label>LIFF ID (จาก LINE Developers)</label><input type="text" id="ln-liff" style="width:300px" value="' + esc(liff) + '" placeholder="เช่น 2012340145-xxxxxxxx"></div>' +
+        '<div class="fg"><label>ลิงก์สำหรับใส่ใน Rich Menu / ทำ QR</label><input type="text" readonly style="width:380px" value="' + esc(link || '(ใส่ LIFF ID ก่อน)') + '" onclick="this.select()"></div></div>' +
+        '<div class="tbl-wrap" style="margin-top:8px"><table class="tbl"><thead><tr><th>รหัส</th><th>ชื่อ</th><th>ชื่อเล่น</th><th>แผนก</th><th>LINE</th><th>รับแจ้งเตือน</th><th>ใช้งาน</th><th></th></tr></thead><tbody>' +
+        (staff.length ? staff.map(function (t) {
+          return '<tr data-id="' + esc(t.StaffId) + '"><td>' + esc(t.StaffId) + '</td><td>' + esc(t.Name) + '</td><td>' + esc(t.Nick) + '</td><td>' + esc(t.Dept) + '</td>' +
+            '<td>' + (t.LineUid ? '<span class="pos">✓ ' + esc(t.LineName || 'ผูกแล้ว') + '</span>' : '<span class="muted">ยังไม่ผูก</span>') + '</td>' +
+            '<td style="text-align:center"><input type="checkbox" class="ln-notify" value="' + esc(t.StaffId) + '"' + (notify.indexOf(t.StaffId) >= 0 ? ' checked' : '') + (t.LineUid ? '' : ' disabled title="ต้องผูก LINE ก่อน"') + '></td>' +
+            '<td>' + (t.Active === false ? '<span class="neg">ปิด</span>' : 'ใช้งาน') + '</td>' +
+            '<td class="act">' + (t.LineUid ? abtn('st-unbind', 'ยกเลิกผูก LINE') : '') + abtn('st-active', t.Active === false ? 'เปิดใช้งาน' : 'ปิดใช้งาน') + '</td></tr>';
+        }).join('') : '<tr><td colspan="8" class="muted">ยังไม่มีรายชื่อพนักงาน — นำเข้าจากระบบลางาน (ดูคู่มือ) หรือเพิ่มด้านล่าง</td></tr>') + '</tbody></table></div>' +
+        '<div class="filters" style="margin-top:8px"><div class="fg btns"><button type="button" class="btn pri" id="ln-save">บันทึก LIFF ID + ผู้รับแจ้งเตือน</button></div></div>' +
+        '<div class="filters" style="margin-top:6px"><div class="fg"><label>เพิ่มพนักงาน: ชื่อ-สกุล</label><input type="text" id="st-name"></div>' +
+        '<div class="fg"><label>ชื่อเล่น</label><input type="text" id="st-nick"></div><div class="fg"><label>แผนก</label><input type="text" id="st-dept"></div>' +
+        '<div class="fg btns"><button type="button" class="btn" id="st-add">＋ เพิ่ม</button></div></div>' +
+        '<div class="muted small">ผู้รับแจ้งเตือน: ได้ LINE เมื่อมีคำขอใหม่ / พนักงานยกเลิกคำขอ / เงินกองกลางต่ำกว่าที่ตั้งไว้ · พนักงานที่ขอผ่าน LINE จะได้ข้อความเมื่อจ่ายเงินแล้ว</div>';
+      $('#ln-save').onclick = function () {
+        var ids = $$('.ln-notify:checked').map(function (x) { return x.value; }).join(',');
+        run(this, async function () { await call('saveLine', { liffId: $('#ln-liff').value.trim(), notifyStaff: ids, clientRequestId: rid() }); toast('บันทึกแล้ว'); renderLinePanel(); });
+      };
+      $('#st-add').onclick = function () {
+        var nm = $('#st-name').value.trim(); if (!nm) { toast('กรอกชื่อพนักงาน', 'err'); return; }
+        run(this, async function () { await call('addStaff', { name: nm, nick: $('#st-nick').value.trim(), dept: $('#st-dept').value.trim(), clientRequestId: rid() }); toast('เพิ่มแล้ว'); renderLinePanel(); });
+      };
+    } catch (e) { box.textContent = e.message; }
+  }
   async function backupAll(btn) {
     var old = btn.textContent; btn.disabled = true; btn.textContent = 'กำลังเตรียมไฟล์...';
     try {
@@ -2634,11 +2701,11 @@
     var todo = '';
     reimbWait.forEach(function (t) {
       var n = daysSince(t.RequestDate);
-      todo += eTodo(t, '<span class="e-owe-tag">ยังไม่ได้คืนเงิน</span> <b>' + esc(t.Requester) + '</b> — ' + esc(t.Description) + ' — <b class="e-owe-amt">' + money(t.RequestedAmount) + ' บาท</b>' +
+      todo += eTodo(t, '<span class="e-owe-tag">ยังไม่ได้คืนเงิน</span> ' + lineTag(t) + '<b>' + esc(t.Requester) + '</b> — ' + esc(t.Description) + ' — <b class="e-owe-amt">' + money(t.RequestedAmount) + ' บาท</b>' +
         (n ? ' <span class="e-muted">(ค้าง ' + n + ' วัน)</span>' : ''), 'repay', 'คืนเงินแล้ว', 'e-todo-owe');
     });
     notGiven.forEach(function (t) {
-      todo += eTodo(t, 'ยังไม่ได้ให้เงิน: <b>' + esc(t.Requester) + '</b> — ' + esc(t.Description) + ' — ' + money(t.RequestedAmount) + ' บาท', 'give', 'ให้เงินแล้ว');
+      todo += eTodo(t, lineTag(t) + 'ยังไม่ได้ให้เงิน: <b>' + esc(t.Requester) + '</b> — ' + esc(t.Description) + ' — ' + money(t.RequestedAmount) + ' บาท', 'give', 'ให้เงินแล้ว');
     });
     waitBill.forEach(function (t) {
       var n = daysSince(t.PaidDate);
@@ -2655,6 +2722,7 @@
   function eAct(key, ico, t, sub) {
     return '<button type="button" class="e-act tone-' + TONE[key] + '" data-e="' + key + '"><span class="e-ico">' + ico + '</span><span><span class="e-act-t">' + t + '</span><br><span class="e-act-s">' + esc(sub) + '</span></span></button>';
   }
+  function lineTag(t) { return t.Source === 'line' ? '<span class="e-line-tag">📲 ขอผ่าน LINE</span> ' : ''; }
   function maxPer() { return num(S.settings.maxPerTxn); }
   function policyBox() {
     var pol = String(S.settings.pettyPolicy || '').trim(), mx = maxPer();
@@ -3082,8 +3150,8 @@
       title: reimb ? '💵 คืนเงินให้' + esc(t.Requester) : '💵 ให้เงิน' + esc(t.Requester), tone: reimb ? 'purple' : 'green',
       submitLabel: reimb ? '✓ คืนเงินแล้ว' : '✓ ให้เงินแล้ว',
       noFocus: true,
-      html: function () {
-        return '<table class="e-sum"><tr><th>' + (reimb ? 'คืนเงินให้' : 'ให้เงินกับ') + '</th><td><b>' + esc(t.Requester) + '</b></td></tr>' +
+      html: function (s) {
+        return (t.Note ? '<div class="e-hint">📝 ' + esc(t.Note) + '</div>' : '') + '<table class="e-sum"><tr><th>' + (reimb ? 'คืนเงินให้' : 'ให้เงินกับ') + '</th><td><b>' + esc(t.Requester) + '</b></td></tr>' +
           '<tr><th>ค่าอะไร</th><td>' + esc(t.Description) + '</td></tr><tr><th>จำนวนเงิน</th><td><b>' + money(t.RequestedAmount) + ' บาท</b></td></tr></table>' +
           fChannel(reimb ? 'คืนเป็นเงินสด หรือโอนให้?' : 'ให้เป็นเงินสด หรือโอนให้?', s) +
           fDate(reimb ? 'วันที่คืนเงิน' : 'วันที่ให้เงิน', 'e-date');
@@ -3093,12 +3161,12 @@
         await call('payTransaction', { txnId: t.TxnId, paidAmount: t.RequestedAmount, paidDate: s.date, payChannel: s.channel, clientRequestId: s.rid });
         easyDone(reimb ? 'คืนเงินเรียบร้อย ปิดรายการแล้ว' : 'บันทึกแล้ว<br><span class="e-muted">เมื่อ' + esc(t.Requester) + 'เอาบิลมาคืน ให้กดปุ่ม "มีคนเอาบิลมาคืน"</span>', '', t.TxnId);
       }
-    }, { rid: rid(), channel: CH_CASH });
+    }, { rid: rid(), channel: /ขอคืนเป็น: โอน/.test(t.Note || '') ? CH_BANK : CH_CASH });
   }
 
   function bindEasy() {
     $('#easy-full').addEventListener('click', function () { setMode('full'); });
-    $('#btn-easy').addEventListener('click', function () { setMode('easy'); });
+    $('#btn-easy').addEventListener('click', function () { setMode('easy'); lastAuto = Date.now(); loadInit(false); });
     $('#easy-logout').addEventListener('click', function () { $('#btn-logout').click(); });
     var root = $('#easy');
     root.addEventListener('click', function (e) {

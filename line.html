@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>ขอเบิกเงิน — V-pack</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2306c755'/%3E%3Ctext x='32' y='44' font-family='Tahoma' font-size='34' font-weight='bold' fill='%23fff' text-anchor='middle'%3E%E0%B8%BF%3C/text%3E%3C/svg%3E">
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+  :root { --ink:#4a3b32; --muted:#8a7a6e; --bg:#f4ede2; --cream:#fbf6ee; --green:#06c755; --green-d:#05a647;
+    --clay:5px 5px 12px rgba(150,120,90,.16), -3px -3px 8px rgba(255,255,255,.85); --clay-sm:2px 2px 6px rgba(150,120,90,.14), -2px -2px 5px rgba(255,255,255,.8); }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Tahoma, sans-serif; font-size: 15px; line-height: 1.45; background: var(--bg); color: var(--ink); }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 14px 14px 40px; }
+  .top { background: #dfe9e1; border-radius: 0 0 20px 20px; padding: 12px 16px; margin: -14px -14px 14px; box-shadow: var(--clay-sm); }
+  .top b { font-size: 16px; } .top .sub { font-size: 13px; color: #5b7a6b; }
+  .hidden { display: none !important; }
+  .card { background: var(--cream); border-radius: 18px; box-shadow: var(--clay); padding: 14px 16px; margin-bottom: 12px; }
+  h2 { font-size: 18px; margin: 0 0 8px; }
+  .muted { color: var(--muted); } .small { font-size: 13px; }
+  .big-btn { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; text-align: left; font: inherit; cursor: pointer;
+    border-radius: 18px; padding: 14px 16px; margin-bottom: 12px; box-shadow: var(--clay); color: var(--ink); }
+  .big-btn .ic { width: 50px; height: 50px; border-radius: 14px; display: grid; place-items: center; font-size: 26px; flex: none; color: #fff;
+    box-shadow: inset -3px -3px 6px rgba(0,0,0,.12), inset 3px 3px 6px rgba(255,255,255,.35); }
+  .big-btn b { font-size: 17px; display: block; } .big-btn span { font-size: 13.5px; color: var(--muted); }
+  .b-adv { background: #eef4ec; } .b-adv .ic { background: #5f8f78; }
+  .b-reimb { background: #f4eff6; } .b-reimb .ic { background: #9a7bb0; }
+  label.l { display: block; font-weight: bold; margin: 12px 0 5px; }
+  input[type=text], input[type=number], input[type=date], textarea {
+    width: 100%; font: inherit; font-size: 16px; padding: 10px 12px; border: 0; border-radius: 12px; background: #fff;
+    box-shadow: inset 2px 2px 5px rgba(150,120,90,.18), inset -2px -2px 5px rgba(255,255,255,.9); color: var(--ink); }
+  .opts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .opt { border: 0; font: inherit; font-size: 14.5px; padding: 8px 12px; border-radius: 12px; background: #fff; box-shadow: var(--clay-sm); cursor: pointer; color: var(--ink); }
+  .opt.sel { background: var(--green); color: #fff; box-shadow: inset 2px 2px 5px rgba(0,0,0,.15); }
+  .btn { border: 0; font: inherit; font-weight: bold; border-radius: 14px; padding: 12px 16px; cursor: pointer; }
+  .btn-pri { background: var(--green); color: #fff; width: 100%; font-size: 17px; margin-top: 16px; box-shadow: 3px 3px 8px rgba(0,120,50,.25); }
+  .btn-pri:disabled { opacity: .6; }
+  .btn-ghost { background: transparent; color: #5b7a6b; text-decoration: underline; padding: 6px; }
+  .btn-sm { padding: 5px 10px; font-size: 13px; border-radius: 10px; background: #fff; box-shadow: var(--clay-sm); color: #b3261e; }
+  .err { background: #fdecea; color: #b3261e; border-radius: 12px; padding: 8px 12px; margin-top: 10px; }
+  .warn { background: #fde7c8; color: #7a4a00; border-radius: 12px; padding: 8px 12px; margin-top: 8px; font-size: 14px; }
+  .req { border-bottom: 1px solid #efe4d6; padding: 8px 0; display: flex; gap: 8px; justify-content: space-between; align-items: center; }
+  .req:last-child { border-bottom: 0; }
+  .req .amt { font-weight: bold; white-space: nowrap; }
+  .st { display: inline-block; font-size: 12.5px; border-radius: 10px; padding: 1px 8px; margin-top: 2px; }
+  .st-wait { background: #fbedcd; color: #8a6420; } .st-paid { background: #e1eaf4; color: #2f5f90; } .st-done { background: #e3eee6; color: #2f6f4f; } .st-cancel { background: #eee; color: #888; }
+  .emp { display: block; width: 100%; text-align: left; font: inherit; border: 0; background: #fff; border-radius: 12px; padding: 10px 12px; margin-bottom: 6px; box-shadow: var(--clay-sm); cursor: pointer; color: var(--ink); }
+  .emp.on { background: var(--green); color: #fff; } .emp span { display: block; font-size: 13px; opacity: .8; }
+  .done { text-align: center; padding: 26px 16px; }
+  .done .chk { width: 70px; height: 70px; border-radius: 50%; background: var(--green); color: #fff; font-size: 40px; display: grid; place-items: center; margin: 0 auto 12px; }
+  .pol { white-space: pre-line; font-size: 13.5px; color: #5a4a40; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><b>💰 ขอเบิกเงิน</b> <span class="sub" id="company"></span><div class="sub" id="who"></div></div>
+
+  <div id="vLoad" class="card"><span id="loadMsg">กำลังเชื่อมต่อ LINE…</span></div>
+
+  <div id="vErr" class="card hidden"><h2>เกิดข้อผิดพลาด</h2><div id="errMsg" class="err"></div>
+    <button class="btn btn-pri" onclick="location.reload()">ลองใหม่</button></div>
+
+  <!-- เลือกชื่อครั้งแรก -->
+  <div id="vReg" class="hidden">
+    <div class="card"><h2>ครั้งแรก: เลือกชื่อของคุณ</h2>
+      <div class="muted small">LINE: <b id="lineNameR"></b> — เลือกครั้งเดียว ครั้งต่อไประบบจำให้</div>
+      <input type="text" id="empSearch" placeholder="🔍 ค้นหาชื่อ" style="margin-top:10px">
+      <div id="empList" style="margin-top:10px"></div>
+      <button class="btn btn-pri" id="btnReg" disabled>ยืนยัน นี่คือชื่อของฉัน</button>
+      <div id="regMsg"></div>
+    </div>
+  </div>
+
+  <!-- หน้าแรก -->
+  <div id="vHome" class="hidden">
+    <div id="closedWarn" class="warn hidden" style="margin:0 0 12px">ตอนนี้ระบบเงินสดย่อยยังไม่เปิดรอบ ส่งคำขอไม่ได้ — ติดต่อผู้ดูแลเงิน</div>
+    <button class="big-btn b-adv" onclick="openForm('advance')"><span class="ic">💵</span><div><b>ขอเบิกเงินไปซื้อของ</b><span>ได้เงินก่อน ซื้อแล้วเอาบิล + เงินทอนมาคืน</span></div></button>
+    <button class="big-btn b-reimb" onclick="openForm('reimburse')"><span class="ic">↩️</span><div><b>ขอเบิกเงินคืน</b><span>จ่ายเงินตัวเองไปก่อนแล้ว ถือบิลมาขอคืน</span></div></button>
+    <div class="card"><h2>คำขอของฉัน</h2><div id="myReq" class="muted small">ยังไม่มีคำขอ</div></div>
+    <div class="card"><div style="cursor:pointer" onclick="document.getElementById('pol').classList.toggle('hidden')">📋 <b>ระเบียบการใช้เงินสดย่อย</b> <span class="muted small">(แตะเพื่อดู)</span></div>
+      <div id="pol" class="pol hidden" style="margin-top:8px"></div></div>
+  </div>
+
+  <!-- ฟอร์ม -->
+  <div id="vForm" class="hidden">
+    <div class="card">
+      <h2 id="fTitle"></h2>
+      <div id="fHint" class="muted small"></div>
+      <label class="l" id="lDesc">จะเอาเงินไปซื้ออะไร?</label>
+      <input type="text" id="fDesc" maxlength="200" placeholder="เช่น ซื้อเทปกาว 2 ม้วน">
+      <label class="l">เป็นค่าอะไร?</label>
+      <div class="opts" id="fCats"></div>
+      <label class="l" id="lAmt">ขอเบิกกี่บาท?</label>
+      <input type="number" id="fAmt" inputmode="decimal" step="0.01" min="0" placeholder="0.00">
+      <div id="fOver" class="warn hidden"></div>
+      <div id="reimbOnly" class="hidden">
+        <label class="l">วันที่ในบิล</label>
+        <input type="date" id="fDate">
+        <label class="l">อยากได้เงินคืนเป็น</label>
+        <div class="opts"><button type="button" class="opt sel" data-ch="เงินสด">💵 เงินสด</button><button type="button" class="opt" data-ch="โอน">📲 โอนเข้าบัญชี</button></div>
+        <div class="warn">📌 อย่าลืมเอา<b>บิลตัวจริง</b>ไปให้ผู้ดูแลเงินด้วยนะคะ</div>
+      </div>
+      <label class="l">หมายเหตุ <span class="muted small">(ไม่ใส่ก็ได้)</span></label>
+      <input type="text" id="fNote" maxlength="200">
+      <button class="btn btn-pri" id="btnSend">ส่งคำขอ</button>
+      <div id="formMsg"></div>
+      <div style="text-align:center;margin-top:8px"><button class="btn btn-ghost" onclick="show('vHome')">← กลับ</button></div>
+    </div>
+  </div>
+
+  <!-- ส่งแล้ว -->
+  <div id="vDone" class="hidden">
+    <div class="card done"><div class="chk">✓</div><h2 id="doneTitle">ส่งคำขอแล้ว</h2><div id="doneMsg" class="muted"></div>
+      <button class="btn btn-pri" onclick="closeApp()">เสร็จ</button>
+      <button class="btn btn-ghost" onclick="show('vHome')">ดูคำขอของฉัน</button></div>
+  </div>
+</div>
+
+<script>
+  // ===== ตั้งค่า (ชุดเดียวกับระบบเงินสดย่อย) =====
+  var SB_URL = 'https://zbfjdxyfhfcdskfnzvqk.supabase.co';
+  var SB_KEY = 'sb_publishable_tWosSQpkv_NUNmsVyl7IKQ_MHmCdV36';
+
+  var S = { uid: '', lineName: '', data: null, type: 'advance', cat: '', ch: 'เงินสด', pick: '', rid: '' };
+  var $ = function (id) { return document.getElementById(id); };
+  var SB = supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: false } });
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function money(n) { return (Number(n) || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function thDate(d) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || ''); return m ? m[3] + '/' + m[2] + '/' + (+m[1] + 543) : '-'; }
+  function show(id) { ['vLoad', 'vErr', 'vReg', 'vHome', 'vForm', 'vDone'].forEach(function (v) { $(v).classList.toggle('hidden', v !== id); }); window.scrollTo(0, 0); }
+  function fail(msg) { $('errMsg').textContent = msg; show('vErr'); }
+  function rid() { return 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  async function api(action, payload) {
+    var r = await SB.rpc('pc_line_api', { action: action, payload: Object.assign({ uid: S.uid }, payload || {}) });
+    if (r.error) throw new Error(/Failed to fetch|NetworkError/i.test(r.error.message) ? 'ติดต่อระบบไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่' : r.error.message);
+    return r.data;
+  }
+
+  async function start() {
+    try {
+      var cfg = await api('config');
+      $('company').textContent = cfg.companyName ? '· ' + cfg.companyName : '';
+      if (!cfg.liffId) return fail('ผู้ดูแลระบบยังไม่ได้ตั้งค่า LIFF ID ในระบบเงินสดย่อย');
+      await liff.init({ liffId: cfg.liffId });
+      if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+      var prof = await liff.getProfile();
+      S.uid = prof.userId; S.lineName = prof.displayName;
+      $('loadMsg').textContent = 'กำลังโหลดข้อมูล…';
+      S.data = await api('init');
+      route();
+    } catch (e) { fail(e.message || String(e)); }
+  }
+  function route() {
+    var d = S.data;
+    if (!d.me) { $('lineNameR').textContent = S.lineName; renderEmp(); show('vReg'); return; }
+    $('who').textContent = 'สวัสดีค่ะ คุณ' + (d.me.nick || d.me.name) + (d.me.dept ? ' · ' + d.me.dept : '');
+    $('closedWarn').classList.toggle('hidden', !!d.open);
+    $('pol').textContent = (d.policy || '') + (Number(d.maxPerTxn) > 0 ? '\nวงเงินต่อครั้งไม่เกิน ' + money(d.maxPerTxn) + ' บาท' : '');
+    renderReqs();
+    show('vHome');
+  }
+
+  // ----- เลือกชื่อ -----
+  function renderEmp() {
+    var q = $('empSearch').value.trim().toLowerCase();
+    var list = S.data.staff.filter(function (e) { return !q || (e.name + ' ' + e.nick + ' ' + e.dept).toLowerCase().indexOf(q) >= 0; });
+    $('empList').innerHTML = list.map(function (e) {
+      return '<button class="emp' + (e.id === S.pick ? ' on' : '') + '" data-id="' + esc(e.id) + '"><b>' + esc(e.name) + (e.nick ? ' (' + esc(e.nick) + ')' : '') + '</b><span>' + esc(e.dept) + '</span></button>';
+    }).join('') || '<div class="muted">ไม่พบชื่อ — แจ้งผู้ดูแลระบบให้เพิ่มชื่อ</div>';
+    $('btnReg').disabled = !S.pick;
+  }
+  $('empSearch').addEventListener('input', renderEmp);
+  $('empList').addEventListener('click', function (e) { var b = e.target.closest('.emp'); if (b) { S.pick = b.dataset.id; renderEmp(); } });
+  $('btnReg').onclick = async function () {
+    var b = this; b.disabled = true; b.textContent = 'กำลังบันทึก…';
+    try { S.data = await api('register', { staffId: S.pick, lineName: S.lineName }); route(); }
+    catch (e) { $('regMsg').innerHTML = '<div class="err">' + esc(e.message) + '</div>'; b.disabled = false; }
+    finally { b.textContent = 'ยืนยัน นี่คือชื่อของฉัน'; }
+  };
+
+  // ----- คำขอของฉัน -----
+  function stOf(t) {
+    var r = t.TxnType === 'สำรองจ่าย (เบิกคืน)';
+    if (t.Status === 'ยกเลิก') return ['🚫 ยกเลิก', 'st-cancel'];
+    if (t.Status === 'รอจ่ายเงิน') return [r ? '⏳ รอรับเงินคืน' : '⏳ รอรับเงิน', 'st-wait'];
+    if (t.Status === 'จ่ายเงินแล้ว — รอซื้อหรือรอส่งบิล') return ['💵 ได้รับเงินแล้ว — รอส่งบิล', 'st-paid'];
+    if (t.Status === 'ส่งบิลแล้ว — รอตรวจ') return ['🧾 ส่งบิลแล้ว', 'st-paid'];
+    return [r ? '✅ ได้รับเงินคืนแล้ว' : '✅ เรียบร้อย', 'st-done'];
+  }
+  function renderReqs() {
+    var list = S.data.requests || [];
+    $('myReq').className = list.length ? '' : 'muted small';
+    $('myReq').innerHTML = list.length ? list.map(function (t) {
+      var s = stOf(t);
+      return '<div class="req"><div><div>' + esc(t.Description) + '</div><div class="muted small">' + esc(t.TxnId) + ' · ' + thDate(t.RequestDate) + '</div>' +
+        '<span class="st ' + s[1] + '">' + s[0] + '</span></div><div style="text-align:right"><div class="amt">' + money(t.RequestedAmount) + '</div>' +
+        (t.Status === 'รอจ่ายเงิน' ? '<button class="btn btn-sm" data-cancel="' + esc(t.TxnId) + '">ยกเลิก</button>' : '') + '</div></div>';
+    }).join('') : 'ยังไม่มีคำขอ';
+  }
+  $('myReq').addEventListener('click', async function (e) {
+    var b = e.target.closest('[data-cancel]'); if (!b) return;
+    if (!confirm('ยกเลิกคำขอ ' + b.dataset.cancel + ' ?')) return;
+    b.disabled = true;
+    try { S.data = await api('cancel', { txnId: b.dataset.cancel }); renderReqs(); }
+    catch (err) { alert(err.message); b.disabled = false; }
+  });
+
+  // ----- ฟอร์ม -----
+  function openForm(type) {
+    if (!S.data.open) { alert('ตอนนี้ระบบเงินสดย่อยยังไม่เปิดรอบ — ติดต่อผู้ดูแลเงิน'); return; }
+    S.type = type; S.cat = ''; S.ch = 'เงินสด'; S.rid = rid();
+    var r = type === 'reimburse';
+    $('fTitle').textContent = r ? '↩️ ขอเบิกเงินคืน' : '💵 ขอเบิกเงินไปซื้อของ';
+    $('fHint').textContent = r ? 'จ่ายเงินตัวเองไปก่อนแล้ว กรอกตามบิล' : 'ผู้ดูแลเงินจะได้รับแจ้งทาง LINE แล้วจ่ายเงินให้';
+    $('lDesc').textContent = r ? 'ซื้ออะไร / จ่ายค่าอะไรไป?' : 'จะเอาเงินไปซื้ออะไร?';
+    $('lAmt').textContent = r ? 'ยอดในบิลกี่บาท?' : 'ขอเบิกกี่บาท?';
+    $('reimbOnly').classList.toggle('hidden', !r);
+    ['fDesc', 'fAmt', 'fNote'].forEach(function (id) { $(id).value = ''; });
+    $('fDate').value = S.data.today; $('fDate').max = S.data.today;
+    $('formMsg').innerHTML = ''; $('fOver').classList.add('hidden');
+    $$('[data-ch]').forEach(function (x) { x.classList.toggle('sel', x.dataset.ch === 'เงินสด'); });
+    $('fCats').innerHTML = S.data.categories.map(function (c) { return '<button type="button" class="opt" data-cat="' + esc(c) + '">' + esc(c) + '</button>'; }).join('');
+    show('vForm');
+  }
+  function $$(s) { return Array.prototype.slice.call(document.querySelectorAll(s)); }
+  $('fCats').addEventListener('click', function (e) { var b = e.target.closest('[data-cat]'); if (!b) return; S.cat = b.dataset.cat; $$('[data-cat]').forEach(function (x) { x.classList.toggle('sel', x === b); }); });
+  $$('[data-ch]').forEach(function (b) { b.addEventListener('click', function () { S.ch = b.dataset.ch; $$('[data-ch]').forEach(function (x) { x.classList.toggle('sel', x === b); }); }); });
+  $('fAmt').addEventListener('input', function () {
+    var mx = Number(S.data.maxPerTxn) || 0, v = Number(this.value) || 0;
+    $('fOver').classList.toggle('hidden', !(mx && v > mx));
+    $('fOver').innerHTML = '⚠ เกินวงเงินต่อครั้ง ' + money(mx) + ' บาท — ยอดใหญ่ต้องทำ<b>ใบตั้งเบิก</b>ส่งเจ้านาย ติดต่อผู้ดูแลเงิน';
+  });
+  $('btnSend').onclick = async function () {
+    var err = function (m) { $('formMsg').innerHTML = '<div class="err">' + esc(m) + '</div>'; };
+    var desc = $('fDesc').value.trim(), amt = Number($('fAmt').value);
+    if (desc.length < 2) return err('กรุณากรอกว่า' + (S.type === 'reimburse' ? 'จ่ายค่าอะไรไป' : 'จะซื้ออะไร'));
+    if (!S.cat) return err('กรุณาแตะเลือกว่าเป็นค่าอะไร');
+    if (!(amt > 0)) return err('กรุณากรอกจำนวนเงิน');
+    var mx = Number(S.data.maxPerTxn) || 0;
+    if (mx && amt > mx) return err('ยอดเกินวงเงินต่อครั้ง ' + money(mx) + ' บาท — ต้องทำใบตั้งเบิกส่งเจ้านาย');
+    if (S.type === 'reimburse' && !$('fDate').value) return err('กรุณาเลือกวันที่ในบิล');
+    if (!confirm('ส่งคำขอ ' + money(amt) + ' บาท\n' + desc + ' ?')) return;
+    var b = this; b.disabled = true; b.textContent = 'กำลังส่ง…';
+    try {
+      S.data = await api('request', { txnType: S.type, description: desc, category: S.cat, amount: amt, billDate: $('fDate').value,
+        payChannel: S.ch, note: $('fNote').value.trim(), clientRequestId: S.rid });
+      renderReqs();
+      $('doneTitle').textContent = 'ส่งคำขอแล้ว ' + (S.data.txnId || '');
+      $('doneMsg').innerHTML = esc(desc) + ' — <b>' + money(amt) + ' บาท</b><br>' +
+        (S.type === 'reimburse' ? 'เอาบิลตัวจริงไปให้ผู้ดูแลเงิน แล้วรอรับเงินคืนได้เลยค่ะ' : 'ผู้ดูแลเงินได้รับแจ้งแล้ว ไปรับเงินได้เลยค่ะ<br>ซื้อของแล้วอย่าลืมเอาบิล + เงินทอนมาคืนนะคะ');
+      show('vDone');
+    } catch (e) { err(e.message); }
+    finally { b.disabled = false; b.textContent = 'ส่งคำขอ'; }
+  };
+  function closeApp() { try { if (liff.isInClient()) return liff.closeWindow(); } catch (e) {} show('vHome'); }
+  start();
+</script>
+</body>
+</html>

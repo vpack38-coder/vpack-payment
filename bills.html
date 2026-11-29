@@ -2067,8 +2067,8 @@ function voucherPage(v, mode){
     }
     txt(162, 518, 330, 566, cal.preparer, '', 'center');
   }
-  // แถวรายการ 10–14 + ยอดรวมแถว 15 (พิมพ์ทั้งสองแบบ)
-  v.lines.forEach((l, i) => {
+  // แถวรายการ 10–14 + ยอดรวมแถว 15 (พิมพ์ทั้งสองแบบ) — ข้ามบรรทัดว่าง ให้ Cr. ต่อจาก Dr. ทันที
+  v.lines.filter(l => l.t || l.a || l.dr !== '' || l.cr !== '').forEach((l, i) => {
     const y1 = rowTop(10 + i), y2 = y1 + 29;
     const m = l.t.match(/^(ภาษีเงินได้.*?)\s*(\([^)]*\))\s*$/);
     if(m) out.push(`<div class="t" style="${R(135, y1, 541, y2)}">${esc(m[1])}<span style="margin-left:9mm">${esc(m[2])}</span></div>`);

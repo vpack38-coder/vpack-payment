@@ -363,6 +363,10 @@
   .e-policy-h { font: inherit; font-size: 15px; width: 100%; text-align: left; background: none; border: 0; padding: 10px 16px; cursor: pointer; color: var(--ink); }
   .e-policy-b { padding: 0 16px 12px 16px; font-size: 14.5px; line-height: 1.7; color: #5a4a40; }
   .e-policy-max { margin-top: 8px; background: #fbedcd; color: #7a5410; border-radius: 10px; padding: 6px 12px; }
+  .e-lowbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px;
+    background: #fde7c8; border-left: 6px solid #e08a00; border-radius: 16px; padding: 10px 16px; color: #7a4a00; font-size: 16px; box-shadow: var(--clay-sm); }
+  .e-lowbar b { font-size: 18px; color: #b35c00; }
+  .e-lowbar .ebtn-pri { --t: #d0735e; }
   .e-pockets { grid-column: 1 / -1; display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
   .e-pocket { background: rgba(255,255,255,.6); border-radius: 12px; padding: 4px 12px; font-size: 15px; color: #7a4a38; }
   .e-pocket b { font-size: 16px; color: #8a3f28; }
@@ -574,6 +578,7 @@
         <div class="fg"><label>วงเงินสดย่อยเป้าหมาย (บาท)</label><input type="number" name="targetFloat" step="0.01" min="0" inputmode="decimal"></div>
         <div class="fg"></div>
         <div class="fg"><label>วงเงินสูงสุดต่อครั้ง (บาท) — เว้นว่าง = ไม่จำกัด</label><input type="number" name="maxPerTxn" step="0.01" min="0" inputmode="decimal"></div>
+        <div class="fg"><label>เตือนเมื่อเงินกองกลางเหลือต่ำกว่า (บาท) — เว้นว่าง = ไม่เตือน</label><input type="number" name="lowAlert" step="0.01" min="0" inputmode="decimal"></div>
         <div class="fg"><label>หมวดค่าใช้จ่าย (บรรทัดละ 1 หมวด) *</label><textarea name="categories" rows="6" required></textarea></div>
         <div class="fg full"><label>ระเบียบการใช้เงินสดย่อย (แสดงในโหมดง่าย)</label><textarea name="pettyPolicy" rows="5" maxlength="2000"></textarea></div>
         <div class="fg"></div>
@@ -651,7 +656,7 @@
     function today_() { return bkk(false); }
     function now_() { return bkk(true); }
     const TZ = 'Asia/Bangkok';
-    const APP_VERSION = '3.1';
+    const APP_VERSION = '3.2';
     const MAX_AMOUNT = 10000000; // กันพิมพ์ตัวเลขผิดหลัก
     const STATUS = Object.freeze({
       PENDING: 'รอจ่ายเงิน',
@@ -762,6 +767,7 @@
         targetFloat: m.targetFloat || '',
         categories: getCategories_(m),
         maxPerTxn: m.maxPerTxn === undefined ? '' : m.maxPerTxn,
+        lowAlert: m.lowAlert === undefined ? '' : m.lowAlert,
         pettyPolicy: String(m.pettyPolicy || '').replace(/\\n/g, '\n')
       };
     }
@@ -1507,7 +1513,10 @@
       return;
     }
     var s = d.summary, r = d.round, lc = s.lastCount;
-    var html = '<div class="cols2">';
+    var html = '';
+    var lowF = num(S.settings.lowAlert);
+    if (lowF > 0 && d.summary.systemCash < lowF) html += '<div class="alert warn">⚠️ เงินกองกลางเหลือ ' + money(d.summary.systemCash) + ' บาท ต่ำกว่า ' + money(lowF) + ' บาท — ควรเบิกเงินเข้ากองกลาง</div>';
+    html += '<div class="cols2">';
     html += '<div class="panel"><h4>ยอดเงิน — รอบ ' + esc(r.RoundId) + '</h4><dl class="kv">' +
       '<dt>วันที่เริ่มรอบ</dt><dd>' + thDate(r.StartDate) + '</dd>' +
       '<dt>ยอดต้นรอบ (เงินสด / ในบัญชี)</dt><dd>' + money(s.opening) + ' / ' + money(s.openingBank) + '</dd>' +
@@ -2568,6 +2577,7 @@
     f.elements.targetFloat.value = s.targetFloat || '';
     f.elements.categories.value = (s.categories || []).join('\n');
     f.elements.maxPerTxn.value = s.maxPerTxn || '';
+    f.elements.lowAlert.value = s.lowAlert || '';
     f.elements.pettyPolicy.value = s.pettyPolicy || '';
   }
 
@@ -2609,6 +2619,11 @@
       '<span class="e-pockets"><span class="e-pocket">💵 เงินสดในลิ้นชัก <b>' + money(s.drawerCash) + '</b></span><span class="e-pocket">📲 เงินในบัญชี <b>' + money(s.bankBalance) + '</b></span></span>' +
       (reimbWait.length ? '<span class="e-owe-line">⚠ ค้างคืนเงินพนักงาน <b>' + money(oweAmt) + ' บาท</b> (' + reimbWait.length + ' รายการ)' +
         (oweAmt > s.systemCash ? ' — เงินกองกลางไม่พอคืน ต้องขอเติมเงิน' : '') + '</span>' : '') + '</div>';
+    var low = num(S.settings.lowAlert);
+    if (low > 0 && s.systemCash < low) {
+      html += '<div class="e-lowbar"><span>⚠️ เงินกองกลางเหลือ <b>' + money(s.systemCash) + ' บาท</b> ต่ำกว่า ' + money(low) + ' บาท — ควรเบิกเงินเข้ากองกลาง</span>' +
+        '<button type="button" class="ebtn ebtn-pri" data-e="report">📄 ทำรายงานขอเติมเงิน</button></div>';
+    }
     html += '<div class="e-hello">วันนี้มีอะไรเกิดขึ้น? แตะปุ่มที่ตรงกับเรื่องนั้น</div><div class="e-grid">' +
       eAct('advance', '💵', 'มีคนมาขอเบิกเงิน', 'ให้เงินไปซื้อของ') +
       eAct('bill', '🧾', 'มีคนเอาบิลมาคืน', waitBill.length ? 'พร้อมเงินทอน · รออยู่ ' + waitBill.length + ' คน' : 'พร้อมเงินทอน') +

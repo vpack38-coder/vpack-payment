@@ -1,0 +1,2340 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2714%27%20fill%3D%27%233a2179%27/%3E%3Crect%20x%3D%278%27%20y%3D%2718%27%20width%3D%2748%27%20height%3D%2730%27%20rx%3D%274%27%20fill%3D%27%23fff%27/%3E%3Crect%20x%3D%278%27%20y%3D%2718%27%20width%3D%2748%27%20height%3D%277%27%20rx%3D%273%27%20fill%3D%27%23c2477f%27/%3E%3Ctext%20x%3D%2722%27%20y%3D%2743%27%20font-family%3D%27Tahoma%2CArial%27%20font-size%3D%2717%27%20font-weight%3D%27bold%27%20fill%3D%27%233a2179%27%20text-anchor%3D%27middle%27%3E%E0%B8%BF%3C/text%3E%3Crect%20x%3D%2733%27%20y%3D%2732%27%20width%3D%2717%27%20height%3D%273%27%20rx%3D%271.5%27%20fill%3D%27%237c3aed%27/%3E%3Crect%20x%3D%2733%27%20y%3D%2739%27%20width%3D%2712%27%20height%3D%273%27%20rx%3D%271.5%27%20fill%3D%27%23b9a6ec%27/%3E%3C/svg%3E">
+<title>V-Pack — ระบบจ่ายเช็คและใบสำคัญจ่าย</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+  :root{
+    --ink:#231b3d;
+    --ink-soft:#6a628a;
+    --line:#e5deff;
+    --bg:#f5f2ff;
+    --paper:#ffffff;
+    --navy:#4c2f9e;
+    --navy-deep:#3a2179;
+    --violet:#7c3aed;
+    --pink:#e0559b;
+    --teal:#0e9c8f;
+    --teal-soft:#d9f5f0;
+    --amber:#e08a00;
+    --amber-soft:#fff1d6;
+    --green:#189e5b;
+    --green-soft:#dff7e9;
+    --red:#e0435c;
+    --radius:10px;
+    --accent:#7c3aed; --accent-deep:#3a2179; --accent-mid:#5b34c4; --accent-soft:#efe9ff;
+  }
+  body[data-view="report"]{ --accent:#0e9c8f; --accent-deep:#0a5f63; --accent-mid:#0b8079; --accent-soft:#dcf5f1; }
+  body[data-view="voucher"]{ --accent:#c2477f; --accent-deep:#7d1f4d; --accent-mid:#a8336a; --accent-soft:#fde8f1; }
+  body[data-view="gv"]{ --accent:#d9730d; --accent-deep:#8a4205; --accent-mid:#b85c06; --accent-soft:#fff0e0; }
+  body[data-view="vendors"]{ --accent:#2f6fd0; --accent-deep:#173d7a; --accent-mid:#2559a8; --accent-soft:#e6eefc; }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family:Tahoma,'Noto Sans Thai',sans-serif; background:var(--bg); color:var(--ink);
+    font-size:14px; line-height:1.35;
+  }
+  header{
+    background:var(--accent-deep); border-bottom:4px solid var(--accent);
+    color:#fff; padding:14px max(28px, calc((100% - 1800px) / 2 + 32px));
+    display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;
+  }
+  header h1{ font-size:20px; font-weight:700; margin:0; letter-spacing:.2px; }
+  header .sub{ color:#d8ceff; font-size:13px; margin-top:2px; }
+  .wrap{ max-width:1800px; margin:0 auto; padding:24px 32px 60px; }
+
+  .panel{ background:var(--paper); border:1px solid var(--line); border-radius:var(--radius); padding:16px 18px; margin-bottom:18px; box-shadow:0 1px 0 rgba(124,58,237,.03); }
+  .panel h2{ font-size:14px; font-weight:700; margin:0 0 10px; color:var(--navy); }
+
+  .row{ display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  label{ font-size:13px; color:var(--ink-soft); }
+  input[type=text], input[type=date], input[type=number], select, textarea{
+    font-family:inherit; font-size:14px; padding:7px 9px; border:1px solid var(--line);
+    border-radius:4px; background:#fff; color:var(--ink);
+  }
+  input:focus, select:focus, textarea:focus, button:focus{ outline:2px solid var(--teal); outline-offset:1px; }
+
+  button{ font-family:inherit; font-size:14px; font-weight:600; border:none; border-radius:8px; padding:8px 14px; cursor:pointer; transition:transform .08s ease; }
+  .btn-primary{ background:linear-gradient(120deg, var(--teal), #0b8ea3); color:#fff; box-shadow:0 2px 8px rgba(14,156,143,.35); }
+  .btn-primary:hover{ transform:translateY(-1px); }
+  .btn-ghost{ background:#fff; color:var(--navy); border:1.5px solid var(--line); }
+  .btn-ghost:hover{ background:var(--bg); border-color:var(--violet); }
+  button:disabled{ opacity:.6; cursor:wait; transform:none !important; }
+  .btn-small{ padding:5px 10px; font-size:13px; border-radius:6px; }
+  .btn-row-action{ background:var(--accent-soft); color:var(--accent-deep); border:none; padding:2px 10px; font-size:12px; font-weight:700; border-radius:20px; }
+  .btn-row-action:hover{ background:var(--violet); color:#fff; }
+
+  .stats{ display:flex; gap:12px; flex-wrap:wrap; margin-bottom:18px; }
+  .stat{ flex:1; min-width:150px; background:var(--paper); border:1px solid var(--line); border-left:4px solid var(--violet); border-radius:var(--radius); padding:12px 14px; }
+  .stat:nth-child(2){ border-left-color:var(--amber); }
+  .stat:nth-child(3){ border-left-color:var(--green); }
+  .stat:nth-child(4){ border-left-color:var(--pink); }
+  .stat .n{ font-size:23px; font-weight:800; color:var(--navy); }
+  .stat .l{ font-size:12.5px; color:var(--ink-soft); margin-top:2px; }
+
+  table{ width:100%; border-collapse:collapse; font-size:13px; line-height:1.05; }
+  thead th{
+    text-align:left; padding:5px 10px; background:linear-gradient(120deg,#efe9ff,#e6f6f4); color:var(--navy);
+    font-weight:700; border-bottom:2px solid var(--line); white-space:nowrap;
+  }
+  tbody td{ padding:3px 10px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  tbody tr{ border-left:3px solid transparent; }
+  tbody tr.r-wait{ border-left-color:var(--amber); }
+  tbody tr.r-paid{ border-left-color:var(--green); }
+  tbody tr:hover{ background:#faf8ff; }
+  td.num{ text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
+
+  .badge{ display:inline-block; padding:3px 10px; border-radius:20px; font-size:12px; font-weight:700; }
+  .badge.wait{ background:var(--amber-soft); color:var(--amber); }
+  .badge.paid{ background:var(--green-soft); color:var(--green); }
+
+  .empty{ text-align:center; padding:40px 20px; color:var(--ink-soft); }
+
+  @media screen and (min-width:1500px){ body{ font-size:15px; } table{ font-size:14px; } }
+
+  /* แท็บ */
+  .tabs{ display:flex; gap:6px; margin-bottom:14px; border-bottom:3px solid var(--accent); }
+  .tab{ --c:#7c3aed; background:color-mix(in srgb, var(--c) 12%, #fff); color:var(--c); border-radius:8px 8px 0 0; padding:9px 22px; margin-bottom:-3px; font-weight:700; }
+  .tab[data-view="report"]{ --c:#0e9c8f; }
+  .tab[data-view="voucher"]{ --c:#c2477f; }
+  .tab[data-view="gv"]{ --c:#d9730d; }
+  .tab[data-view="vendors"]{ --c:#2f6fd0; }
+  .sw-link{ color:#fff; text-decoration:none; background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.45); border-radius:6px; padding:3px 10px; font-size:13px; font-weight:700; }
+  .sw-link:hover{ background:rgba(255,255,255,.3); }
+  .who{ font-size:12.5px; color:rgba(255,255,255,.85); }
+  .btn-big{ font-size:15px !important; padding:7px 18px !important; }
+  tbody tr.r-cancel{ color:#999; text-decoration:line-through; }
+  .badge.cancel{ background:#ececf0; color:#888; }
+  .tag{ display:inline-block; font-size:11.5px; padding:1px 8px; border-radius:10px; background:var(--accent-soft); color:var(--accent-deep); font-weight:700; }
+  #vOverlay:not(.gv) .gv-only{ display:none !important; }
+  .tab:hover{ background:color-mix(in srgb, var(--c) 22%, #fff); }
+  .tab.active{ background:var(--c); color:#fff; }
+  .view{ display:none; }
+  .view.active{ display:block; }
+  .report-filters{ gap:10px; }
+  .report-filters .date-wrap{ width:190px; }
+  .report-filters .grow{ flex:1; }
+
+  /* compact + theme per tab */
+  .panel{ padding:12px 16px; margin-bottom:12px; }
+  .panel h2{ color:var(--accent-deep); }
+  .stats{ margin-bottom:12px; }
+  .stat{ padding:8px 14px; }
+  .stat .n{ font-size:20px; color:var(--accent-deep); }
+  thead th{ background:var(--accent-soft); color:var(--accent-deep); padding:5px 10px; border-bottom:2px solid var(--accent); }
+  th.num{ text-align:right; }
+  tbody td{ padding:3px 10px; }
+  tbody tr:hover{ background:var(--accent-soft); }
+  td.nw{ white-space:nowrap; }
+  .badge.settled{ background:#ececf0; color:#666; }
+  tbody tr.r-settled{ border-left-color:#b8b8c4; color:#777; }
+  .btn-primary{ background:var(--accent-mid); box-shadow:none; }
+  header .btn-ghost{ background:rgba(255,255,255,.14); color:#fff; border:1px solid rgba(255,255,255,.4); }
+  header .btn-ghost:hover{ background:rgba(255,255,255,.26); }
+  header .btn-primary{ background:#fff; color:var(--accent-deep); }
+  header .sub{ color:rgba(255,255,255,.8); }
+  header .company{ font-size:13px; font-weight:700; color:rgba(255,255,255,.85); margin-bottom:1px; }
+  .print-header{ display:none; }
+  @media print{
+    @page{ size:A4 landscape; margin:10mm; }
+    body{ background:#fff; font-size:12px; }
+    header, .no-print, .overlay, .toast{ display:none !important; }
+    .print-header{ display:block; margin-bottom:14px; }
+    .print-header h1{ font-size:18px; margin:0 0 2px; color:#000; }
+    .print-header .meta{ font-size:12px; color:#333; }
+    .wrap{ padding:0; max-width:100%; }
+    .panel{ border:none; box-shadow:none; padding:0; margin-bottom:16px; }
+    table{ font-size:9px; width:100%; }
+    th, td{ word-break:break-word; padding:3px 4px !important; }
+    thead th{ white-space:normal !important; }
+    .panel{ overflow:visible !important; }
+    .stat .l{ font-size:9px; }
+    .stats{ margin-bottom:10px; }
+    .stat{ padding:6px 10px; }
+    .stat .n{ font-size:13px; }
+    thead th{ background:#eee !important; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    tbody tr{ border-left:none; }
+    tbody button{ display:none !important; }
+    .badge{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  }
+
+  .overlay{
+    position:fixed; inset:0; background:rgba(20,26,34,.5); display:none;
+    align-items:flex-start; justify-content:center; padding:40px 16px; overflow:auto; z-index:50;
+  }
+  .overlay.open{ display:flex; }
+  .modal{ background:#fff; border-radius:16px; width:100%; max-width:560px; padding:22px 24px; border-top:5px solid var(--violet); }
+  .modal h3{ margin:0 0 4px; font-size:17px; color:var(--navy); font-weight:800; }
+  .modal .vendor{ font-size:13px; color:var(--ink-soft); margin-bottom:16px; }
+  .field{ margin-bottom:12px; }
+  .field label{ display:block; margin-bottom:4px; }
+  .field input, .field select, .field textarea{ width:100%; }
+  .field-row{ display:flex; gap:10px; }
+  .field-row .field{ flex:1; }
+  .date-wrap{ position:relative; display:flex; gap:6px; align-items:stretch; }
+  .date-wrap .date-be{ flex:1; min-width:0; }
+  .date-wrap .btn-cal{ padding:0 12px; font-size:16px; border-radius:4px; }
+  .date-wrap .date-pick{ position:absolute; left:0; bottom:0; width:1px; height:1px; opacity:0; pointer-events:none; padding:0; border:0; }
+  .check-line{ display:flex; align-items:center; gap:8px; margin-bottom:12px; }
+  .check-line label{ color:var(--ink); font-size:14px; }
+  .modal-actions{ display:flex; justify-content:flex-end; gap:8px; margin-top:18px; }
+  .hint{ font-size:12px; color:var(--ink-soft); margin-top:14px; }
+
+  .toast{
+    position:fixed; bottom:20px; left:50%; transform:translateX(-50%);
+    background:linear-gradient(120deg, var(--navy-deep), var(--violet)); color:#fff; padding:10px 18px; border-radius:20px;
+    font-size:13.5px; display:none; z-index:60; box-shadow:0 4px 16px rgba(76,47,158,.35);
+  }
+  .toast.show{ display:block; }
+  .toast.err{ background:var(--red); }
+
+  @media screen and (max-width:720px){
+    table thead{ display:none; }
+    table, tbody, tr, td{ display:block; width:100%; }
+    tbody tr{ border:1px solid var(--line); border-radius:6px; margin-bottom:10px; padding:8px 10px; }
+    tbody td{ border:none; padding:4px 0; display:flex; justify-content:space-between; gap:10px; }
+    tbody td::before{ content:attr(data-label); color:var(--ink-soft); font-size:12px; }
+    td.num{ text-align:right; }
+  }
+
+  /* เลยกำหนด / เลือกหลายรายการ / ยอดรวมท้ายตาราง */
+  tbody tr.r-overdue{ border-left-color:var(--red); }
+  .badge.overdue{ background:#fde3e7; color:var(--red); }
+  .stat:nth-child(5){ border-left-color:var(--red); }
+  .selbar{ display:none; align-items:center; gap:10px; flex-wrap:wrap; background:var(--accent-soft); border:1.5px solid var(--accent); border-radius:var(--radius); padding:6px 12px; margin-bottom:8px; }
+  .selbar.show{ display:flex; }
+  th.sel, td.sel{ width:30px; text-align:center; padding-left:6px !important; padding-right:2px !important; }
+  tfoot td{ padding:5px 10px; font-weight:700; background:var(--accent-soft); border-top:2px solid var(--accent); }
+  .btn-danger{ background:#fff; color:var(--red); border:1.5px solid var(--red); margin-right:auto; }
+  .btn-danger:hover{ background:#fde3e7; }
+  .msum{ background:#fff1f2; border:1px solid #f6c1cb; border-radius:8px; padding:7px 10px; margin:-6px 0 14px; color:var(--red); font-size:13px; line-height:1.6; }
+  .msum b{ font-size:15px; }
+  .msum .big{ font-size:18px; }
+  .badge.pickup{ background:#e8f0ff; color:#2f5fd0; }
+  .warn-line{ color:var(--red); font-size:12.5px; margin:-10px 0 12px; }
+  @media print{ .selbar{ display:none !important; } }
+
+  /* ใบสำคัญจ่าย */
+  #eLines input{ width:100%; border:none; padding:3px 5px; font-size:13px; background:transparent; }
+  #eLines td{ padding:0 !important; }
+  #eLines input.n{ text-align:right; }
+  #eLines input:focus{ background:#fffbe6; outline:1px solid var(--accent); }
+  .nodesc{ color:var(--red); font-weight:700; }
+  .vcalc{ background:var(--accent-soft); border-radius:8px; padding:6px 10px; margin:0 0 10px; gap:6px 10px; font-size:13px; }
+  .vcalc input, .vcalc select{ padding:3px 6px !important; font-size:13px !important; }
+
+  /* โหมดผู้ดูแล: ปุ่มนำเข้า/ตั้งค่า แสดงเฉพาะเครื่องที่ปลดล็อกแล้ว */
+  body:not(.admin) .admin-only{ display:none !important; }
+  .admin-tag{ display:none; font-size:11px; background:#fff; color:var(--accent-deep); border-radius:10px; padding:1px 8px; margin-left:6px; vertical-align:middle; }
+  body.admin .admin-tag{ display:inline-block; }
+  header h1{ cursor:default; user-select:none; }
+
+  .impT{ width:100%; border-collapse:collapse; font-size:12.5px; margin:6px 0 14px; }
+  .impT th,.impT td{ border:1px solid var(--line); padding:4px 7px; text-align:left; }
+  .impT th{ background:var(--accent-soft); position:sticky; top:0; }
+  .impT .num{ text-align:right; white-space:nowrap; }
+  .impOk{ color:var(--green); } .impBad{ color:var(--red); } .impWarn{ color:var(--amber); }
+
+  /* ===== ย่อส่วนหัว/สถิติ/ตัวกรองให้กินพื้นที่น้อยลง (เฉพาะหน้าจอ ไม่กระทบการพิมพ์) ===== */
+  @media screen{
+    header{ padding-top:6px; padding-bottom:6px; border-bottom-width:3px; }
+    header > div:first-child{ display:flex; align-items:baseline; gap:4px 14px; flex-wrap:wrap; }
+    header h1{ font-size:17px; }
+    header .company{ font-size:12px; margin:0; order:2; opacity:.85; }
+    header .sub{ display:none; }
+    header button{ padding:4px 10px; font-size:13px; }
+    .wrap{ padding:10px 32px 40px; }
+    .tabs{ margin-bottom:8px; border-bottom-width:2px; }
+    .tab{ padding:5px 16px; margin-bottom:-2px; font-size:13px; }
+    .stats{ gap:8px; margin-bottom:8px; }
+    .stat{ min-width:130px; padding:4px 12px; display:flex; align-items:baseline; gap:8px; }
+    .stat .n{ font-size:17px; }
+    .stat .l{ margin:0; font-size:12px; }
+    .panel{ padding:8px 12px; margin-bottom:8px; }
+    .panel input[type=text], .panel select{ padding:4px 8px; font-size:13px; }
+    .panel .btn-small{ padding:3px 9px; }
+    .btn-cal{ padding:3px 8px; }
+    .report-filters .date-wrap{ width:150px; }
+    /* ตัวกรองหน้าแรก: รวม 2 แถวเป็นแถวเดียว (ขึ้นบรรทัดใหม่เองเมื่อจอแคบ) */
+    #viewMain > .panel.no-print{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; }
+    #viewMain > .panel.no-print > .row, #viewMain > .panel.no-print > .row > .row{ display:contents; }
+    #viewMain #lastSync{ margin-left:auto; order:99; }
+  }
+</style>
+</head>
+<body data-view="main">
+
+<header>
+  <div>
+    <div class="company">V-Pack Printing &amp; Packaging Co., Ltd.</div>
+    <h1 id="appTitle" title="">ระบบจ่ายเช็คและใบสำคัญจ่าย<span class="admin-tag">ผู้ดูแล</span></h1>
+    <div class="sub">ฐานข้อมูล Supabase — นำเข้าใบวางบิลจาก Autoflight</div>
+  </div>
+  <div class="row">
+    <a class="sw-link no-print" href="index.html" title="ไปหน้าระบบเงินสดย่อย (ไม่ต้องล็อกอินใหม่)">💰 ไประบบเงินสดย่อย</a>
+    <button class="btn-ghost btn-small no-print" id="btnPrint">🖨️ พิมพ์รายงาน</button>
+    <button class="btn-ghost btn-small no-print admin-only" id="btnImport">📥 นำเข้าใบวางบิล</button>
+    <input type="file" id="importFile" accept=".csv,.CSV,.txt" hidden>
+    <button class="btn-primary" id="btnLoad">↻ ดึงข้อมูลล่าสุด</button>
+    <span class="who no-print" id="who"></span>
+    <button class="btn-ghost btn-small no-print" id="btnLogout" title="ออกจากระบบ">⏻ ออก</button>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <div class="tabs no-print">
+    <button class="tab active" data-view="main">รายการวางบิล / บันทึกจ่าย</button>
+    <button class="tab" data-view="voucher">ใบสำคัญจ่าย (จากวางบิล)</button>
+    <button class="tab" data-view="gv">📄 ใบสำคัญจ่ายทั่วไป</button>
+    <button class="tab" data-view="report">รายงาน</button>
+    <button class="tab" data-view="vendors">👥 เจ้าหนี้ / ผู้รับเงิน</button>
+  </div>
+
+  <div class="print-header">
+    <div style="font-size:13px;font-weight:700;color:#000;margin-bottom:2px">V-Pack Printing &amp; Packaging Co., Ltd.</div>
+    <h1 id="printTitle">รายงานการจ่ายเช็คและใบสำคัญจ่าย</h1>
+    <div class="meta" id="printMeta"></div>
+  </div>
+
+  <!-- ===== แท็บ 1: รายการวางบิล / บันทึกจ่าย ===== -->
+  <div class="view active" id="viewMain">
+    <div class="stats" id="stats"></div>
+
+    <div class="panel no-print">
+      <div class="row" style="justify-content:space-between">
+        <div class="row">
+          <label>แสดง:</label>
+          <select id="filterStatus">
+            <option value="wait">รอจ่ายเท่านั้น</option>
+            <option value="all">ทั้งหมด</option>
+            <option value="paid">จ่ายแล้วเท่านั้น</option>
+            <option value="pickup">จ่ายแล้ว — รอมารับเช็ค</option>
+          <option value="settled">ชำระแล้วในระบบบัญชี (P)</option>
+          </select>
+          <input type="text" id="filterVendor" placeholder="ค้นหาชื่อ/รหัสผู้จำหน่าย" style="width:220px">
+        </div>
+        <div class="sub" id="lastSync" style="color:var(--ink-soft);font-size:12.5px"></div>
+      </div>
+      <div class="row report-filters" style="margin-top:10px">
+        <label>กรองตาม</label>
+        <select id="lfField">
+          <option value="วันที่เอกสาร">วันที่เอกสาร</option>
+          <option value="วันนัดจ่าย">วันนัดจ่าย</option>
+        </select>
+        <label>ตั้งแต่</label>
+        <div class="date-wrap">
+          <input type="text" id="lfFrom" class="date-be" inputmode="numeric" maxlength="10" placeholder="วว/ดด/ปปปป" autocomplete="off">
+          <button type="button" class="btn-ghost btn-cal" data-target="lfFrom" title="เลือกจากปฏิทิน">📅</button>
+          <input type="date" class="date-pick" tabindex="-1" aria-hidden="true">
+        </div>
+        <label>ถึง</label>
+        <div class="date-wrap">
+          <input type="text" id="lfTo" class="date-be" inputmode="numeric" maxlength="10" placeholder="วว/ดด/ปปปป" autocomplete="off">
+          <button type="button" class="btn-ghost btn-cal" data-target="lfTo" title="เลือกจากปฏิทิน">📅</button>
+          <input type="date" class="date-pick" tabindex="-1" aria-hidden="true">
+        </div>
+        <button class="btn-ghost btn-small" id="lfThisMonth">เดือนนี้</button>
+        <button class="btn-ghost btn-small" id="lfLastMonth">เดือนที่แล้ว</button>
+        <button class="btn-ghost btn-small" id="lfClear">ล้างวันที่</button>
+      </div>
+    </div>
+
+    <div class="selbar" id="selBar">
+      <span id="selInfo"></span>
+      <button class="btn-primary btn-small" id="btnPaySel">บันทึกจ่ายรายการที่เลือก (เช็ค/เงินสดใบเดียว)</button>
+      <button class="btn-ghost btn-small" id="btnClearSel">ล้างที่เลือก</button>
+    </div>
+
+    <div class="panel" style="padding:0;overflow:auto">
+      <table id="tbl">
+        <thead><tr><th class="sel no-print"><input type="checkbox" id="selAll" title="เลือกทุกรายการรอจ่ายที่แสดงอยู่"></th><th>วันที่เอกสาร</th><th>วันนัดจ่าย</th><th>เลขที่อ้างอิง</th><th>ผู้จำหน่าย</th><th class="num">ยอดเงิน</th><th>สถานะ</th><th></th></tr></thead>
+        <tbody id="tbody"></tbody>
+        <tfoot id="tfoot"></tfoot>
+      </table>
+      <div class="empty" id="emptyMsg" style="display:none">ยังไม่มีข้อมูล — กด "ดึงข้อมูลล่าสุด" ด้านบน</div>
+    </div>
+
+  </div>
+
+  <!-- ===== แท็บ 2: รายงาน (เฉพาะรายการที่จ่ายแล้ว) ===== -->
+  <div class="view" id="viewReport">
+    <div class="panel no-print">
+      <div class="row report-filters">
+        <label>กรองตาม</label>
+        <select id="rField">
+          <option value="วันที่รับ">วันที่รับ / วันที่จ่าย</option>
+          <option value="วันที่ในเช็ค">วันที่ในเช็ค</option>
+        </select>
+        <label>ตั้งแต่</label>
+        <div class="date-wrap">
+          <input type="text" id="rFrom" class="date-be" inputmode="numeric" maxlength="10" placeholder="วว/ดด/ปปปป" autocomplete="off">
+          <button type="button" class="btn-ghost btn-cal" data-target="rFrom" title="เลือกจากปฏิทิน">📅</button>
+          <input type="date" class="date-pick" tabindex="-1" aria-hidden="true">
+        </div>
+        <label>ถึง</label>
+        <div class="date-wrap">
+          <input type="text" id="rTo" class="date-be" inputmode="numeric" maxlength="10" placeholder="วว/ดด/ปปปป" autocomplete="off">
+          <button type="button" class="btn-ghost btn-cal" data-target="rTo" title="เลือกจากปฏิทิน">📅</button>
+          <input type="date" class="date-pick" tabindex="-1" aria-hidden="true">
+        </div>
+        <button class="btn-ghost btn-small" id="rThisMonth">เดือนนี้</button>
+        <button class="btn-ghost btn-small" id="rLastMonth">เดือนที่แล้ว</button>
+        <button class="btn-ghost btn-small" id="rClear">ล้างวันที่</button>
+      </div>
+      <div class="row report-filters" style="margin-top:12px">
+        <label>ประเภท</label>
+        <select id="rType">
+          <option value="all">ทั้งหมด</option>
+          <option value="bill">จ่ายเจ้าหนี้ (จากใบวางบิล)</option>
+          <option value="gv">ใบสำคัญจ่ายทั่วไป</option>
+        </select>
+        <label>วิธีจ่าย</label>
+        <select id="rMethod">
+          <option value="all">ทั้งหมด</option>
+          <option value="เช็ค">เช็ค</option>
+          <option value="เงินสด">เงินสด</option>
+          <option value="โอน">โอน</option>
+          <option value="หักบัญชี">หักบัญชีอัตโนมัติ</option>
+        </select>
+        <input type="text" id="rSearch" placeholder="ค้นหาชื่อ/รหัสผู้จำหน่าย/เลขที่เช็ค" style="width:280px">
+        <span class="grow"></span>
+        <button class="btn-ghost btn-small" id="rCsv">⬇ ส่งออก CSV (เปิดใน Excel)</button>
+        <button class="btn-primary btn-small" id="rPrint">🖨️ พิมพ์รายงาน</button>
+      </div>
+    </div>
+
+    <div class="stats" id="rStats"></div>
+
+    <div class="panel" style="padding:0;overflow:auto">
+      <table id="rTbl">
+        <thead><tr><th>วันที่เอกสาร</th><th>วันนัดจ่าย</th><th>วันที่รับ</th><th>ผู้จำหน่าย / จ่ายให้</th><th>เลขที่อ้างอิง</th><th class="num">ยอดเงิน</th><th class="num">หัก ณ ที่จ่าย</th><th class="num">ยอดจ่ายสุทธิ</th><th>วิธีจ่าย</th><th>เลขที่เช็ค</th><th>วันที่ในเช็ค</th><th class="num">จำนวนเงินในเช็ค</th><th>ผู้รับ</th><th>หมายเหตุ</th></tr></thead>
+        <tbody id="rBody"></tbody>
+      </table>
+      <div class="empty" id="rEmpty" style="display:none">ไม่มีรายการที่จ่ายแล้วตามเงื่อนไขที่เลือก</div>
+    </div>
+  </div>
+
+  <!-- ===== แท็บ 3: ใบสำคัญจ่าย ===== -->
+<div class="view" id="viewVoucher">
+  <div class="panel no-print">
+    <div class="row report-filters">
+      <label>ลงวันที่ ตั้งแต่</label>
+      <div class="date-wrap">
+        <input type="text" id="vFrom" class="date-be" inputmode="numeric" maxlength="10" placeholder="วว/ดด/ปปปป" autocomplete="off">
+        <button type="button" class="btn-ghost btn-cal" data-target="vFrom" title="เลือกจากปฏิทิน">📅</button>
+        <input type="date" class="date-pick" tabindex="-1" aria-hidden="true">
+      </div>
+      <label>ถึง</label>
+      <div class="date-wrap">
+        <input type="text" id="vTo" class="date-be" inputmode="numeric" maxlength="10" placeholder="วว/ดด/ปปปป" autocomplete="off">
+        <button type="button" class="btn-ghost btn-cal" data-target="vTo" title="เลือกจากปฏิทิน">📅</button>
+        <input type="date" class="date-pick" tabindex="-1" aria-hidden="true">
+      </div>
+      <button class="btn-ghost btn-small" id="vThisMonth">เดือนนี้</button>
+      <button class="btn-ghost btn-small" id="vLastMonth">เดือนที่แล้ว</button>
+      <button class="btn-ghost btn-small" id="vClear">ล้างวันที่</button>
+      <input type="text" id="vSearch" placeholder="ค้นหาชื่อ/เลขที่เช็ค" style="width:200px">
+      <select id="vShow"><option value="all">ทั้งหมด</option><option value="nodesc">ยังไม่ตั้งรายการจ่าย</option><option value="norc">ยังไม่มีเลขที่ใบเสร็จ</option></select>
+    </div>
+    <div class="row report-filters" style="margin-top:8px">
+      <label>รูปแบบพิมพ์</label>
+      <select id="vMode">
+        <option value="new">แบบใหม่ (ปี 2570 — คู่กับใบสำคัญรับ Autoflight)</option>
+        <option value="full">ทั้งใบ แบบ Excel เดิม (กระดาษฟ้าเปล่า)</option>
+        <option value="items">เฉพาะช่องรายการ (พิมพ์ทับใบที่พิมพ์จาก Excel แล้ว)</option>
+      </select>
+      <button class="btn-ghost btn-small" id="vCalib">⚙ ตั้งตำแหน่งพิมพ์</button>
+      <span class="grow"></span>
+      <button class="btn-primary btn-small" id="vPrintSel">🖨️ พิมพ์ที่เลือก</button>
+    </div>
+    <div class="row report-filters" id="vCalibPanel" style="display:none;margin-top:8px;background:var(--accent-soft);padding:6px 10px;border-radius:8px">
+      <label>เลื่อนไปขวา (มม.)</label><input type="number" id="vOffX" step="0.5" style="width:70px">
+      <label>เลื่อนลง (มม.)</label><input type="number" id="vOffY" step="0.5" style="width:70px">
+      <label>ขนาด (%)</label><input type="number" id="vScale" step="0.5" style="width:70px">
+      <label>ตัวอักษร (%)</label><input type="number" id="vFont" step="5" style="width:65px" title="ถ้าตัวหนังสือล้นช่อง ให้ลดลง เช่น 90">
+      <label>ชื่อผู้ลงบัญชี</label><input type="text" id="vPreparer" style="width:130px">
+      <button class="btn-primary btn-small" id="vCalibSave">บันทึก</button>
+      <button class="btn-ghost btn-small" id="vTest">พิมพ์ทดสอบ</button>
+      <span class="hint" style="margin:0">ค่าติดลบ = เลื่อนซ้าย/ขึ้น · เก็บไว้ในเครื่องนี้</span>
+    </div>
+  </div>
+  <div class="panel" style="padding:0;overflow:auto">
+    <table id="vTbl">
+      <thead><tr><th class="sel no-print"><input type="checkbox" id="vSelAll"></th><th>เลขที่ภายใน</th><th>วันที่</th><th>จ่ายให้</th><th>รายการจ่าย</th><th>เลขที่ใบเสร็จ</th><th>วิธีจ่าย</th><th>เลขที่เช็ค</th><th>ลงวันที่</th><th class="num">จำนวนเงินจ่าย</th><th></th></tr></thead>
+      <tbody id="vBody"></tbody>
+    </table>
+    <div class="empty" id="vEmpty" style="display:none">ยังไม่มีรายการที่บันทึกจ่ายแล้วในช่วงนี้</div>
+  </div>
+  <div class="hint no-print">ค่าน้ำ ค่าไฟ ค่าโทรศัพท์ ฯลฯ ที่ไม่ได้มาจากใบวางบิล → ทำที่แท็บ <b>📄 ใบสำคัญจ่ายทั่วไป</b></div>
+</div>
+
+  <!-- ===== แท็บ: ใบสำคัญจ่ายทั่วไป ===== -->
+<div class="view" id="viewGv">
+  <div class="panel no-print">
+    <div class="row" style="justify-content:space-between">
+      <div class="row">
+        <button class="btn-primary btn-big" id="gvNew">＋ สร้างใบสำคัญจ่ายใหม่</button>
+        <span class="hint" style="margin:0">สำหรับค่าใช้จ่ายที่จ่ายจาก<b>บัญชีบริษัท</b> (เช็ค / โอน / หักบัญชี) ที่ไม่ได้มาจากใบวางบิล เช่น ค่าน้ำ ค่าไฟ ค่าโทรศัพท์ ค่าเช่า<br>ถ้าหยิบเงินจาก<b>กองกลางเงินสดย่อย</b>ไปจ่าย ให้บันทึกในระบบเงินสดย่อยแทน</span>
+      </div>
+      <button class="btn-ghost btn-small" id="gvPrintSel">🖨️ พิมพ์ที่เลือก</button>
+    </div>
+    <div class="row report-filters" style="margin-top:8px">
+      <label>วันที่ ตั้งแต่</label>
+      <div class="date-wrap">
+        <input type="text" id="gFrom" class="date-be" inputmode="numeric" maxlength="10" placeholder="วว/ดด/ปปปป" autocomplete="off">
+        <button type="button" class="btn-ghost btn-cal" data-target="gFrom" title="เลือกจากปฏิทิน">📅</button>
+        <input type="date" class="date-pick" tabindex="-1" aria-hidden="true">
+      </div>
+      <label>ถึง</label>
+      <div class="date-wrap">
+        <input type="text" id="gTo" class="date-be" inputmode="numeric" maxlength="10" placeholder="วว/ดด/ปปปป" autocomplete="off">
+        <button type="button" class="btn-ghost btn-cal" data-target="gTo" title="เลือกจากปฏิทิน">📅</button>
+        <input type="date" class="date-pick" tabindex="-1" aria-hidden="true">
+      </div>
+      <button class="btn-ghost btn-small" id="gThisMonth">เดือนนี้</button>
+      <button class="btn-ghost btn-small" id="gLastMonth">เดือนที่แล้ว</button>
+      <button class="btn-ghost btn-small" id="gClear">ล้างวันที่</button>
+      <select id="gCat"><option value="">ทุกประเภท</option></select>
+      <input type="text" id="gSearch" placeholder="ค้นหาชื่อ/เลขที่/เลขเช็ค" style="width:200px">
+      <label><input type="checkbox" id="gShowCancel"> แสดงใบที่ยกเลิก</label>
+    </div>
+  </div>
+  <div class="stats" id="gStats"></div>
+  <div class="panel" style="padding:0;overflow:auto">
+    <table id="gTbl">
+      <thead><tr><th class="sel no-print"><input type="checkbox" id="gSelAll"></th><th>เลขที่</th><th>วันที่</th><th>จ่ายให้</th><th>ประเภท</th><th>รายการ</th><th>เลขที่ใบเสร็จ</th><th>วิธีจ่าย</th><th>เลขที่เช็ค / อ้างอิง</th><th class="num">จำนวนเงินจ่าย</th><th></th></tr></thead>
+      <tbody id="gBody"></tbody>
+      <tfoot id="gFoot"></tfoot>
+    </table>
+    <div class="empty" id="gEmpty" style="display:none">ยังไม่มีใบสำคัญจ่ายทั่วไปในช่วงนี้ — กด "＋ สร้างใบสำคัญจ่ายใหม่"</div>
+  </div>
+</div>
+
+  <!-- ===== แท็บ: เจ้าหนี้ / ผู้รับเงิน ===== -->
+<div class="view" id="viewVendors">
+  <div class="panel no-print">
+    <div class="row">
+      <button class="btn-primary btn-small" id="venNew">＋ เพิ่มเจ้าหนี้ / ผู้รับเงิน</button>
+      <input type="text" id="venSearch" placeholder="ค้นหาชื่อ/รหัส/เลขผู้เสียภาษี" style="width:260px">
+      <select id="venSrc"><option value="">ทุกที่มา</option><option>จากใบวางบิล</option><option>เพิ่มเอง</option><option>ระบบเดิม</option></select>
+      <span class="hint" style="margin:0">รายชื่อจากใบวางบิลเพิ่มให้อัตโนมัติตอนนำเข้า · ข้อมูลอื่น (เลขผู้เสียภาษี ที่อยู่) ค่อยมาเติมทีหลังได้</span>
+    </div>
+  </div>
+  <div class="panel" style="padding:0;overflow:auto">
+    <table id="venTbl">
+      <thead><tr><th>รหัส</th><th>ชื่อเจ้าหนี้ / ผู้รับเงิน</th><th>ชื่อในใบสำคัญจ่าย</th><th>รายการจ่ายประจำ</th><th>รหัสบัญชี</th><th>หัก ณ ที่จ่าย</th><th>เลขผู้เสียภาษี</th><th>โทร</th><th>ที่มา</th><th></th></tr></thead>
+      <tbody id="venBody"></tbody>
+    </table>
+    <div class="empty" id="venEmpty" style="display:none">ยังไม่มีรายชื่อ</div>
+  </div>
+  <div class="panel no-print admin-only" id="migPanel">
+    <h2>ย้ายข้อมูลจากระบบเดิม (Google Sheet) — ผู้ดูแลระบบ ทำครั้งเดียว</h2>
+    <div class="row">
+      <label>รหัสผ่านระบบเดิม</label><input type="password" id="migPass" style="width:160px" autocomplete="off">
+      <button class="btn-primary btn-small" id="migLoad">ดึงข้อมูลจากชีตเดิม</button>
+      <span class="hint" style="margin:0">ดึงรายการวางบิล + ข้อมูลการจ่าย + ค่าเริ่มต้นผู้จำหน่ายทั้งหมด · กดซ้ำได้ รายการที่มีแล้วจะข้าม</span>
+    </div>
+    <details style="margin-top:6px"><summary class="hint" style="cursor:pointer;margin:0">เปลี่ยนลิงก์ Apps Script (ปกติไม่ต้องแก้)</summary><input type="text" id="migUrl" style="width:100%;margin-top:4px"></details>
+    <div id="migResult" style="margin-top:8px"></div>
+  </div>
+</div>
+</div><!-- /wrap -->
+
+<div class="overlay" id="vOverlay">
+  <div class="modal" style="max-width:880px">
+    <h3 id="vTitle">ใบสำคัญจ่าย</h3>
+    <div class="vendor" id="vInfo"></div>
+    <div class="field-row">
+      <div class="field" style="flex:.7"><label>เลขที่ภายใน (ไม่พิมพ์ลงใบ)</label><input type="text" id="eNo"></div>
+      <div class="field" style="flex:1"><label>วันที่</label>
+        <div class="date-wrap">
+          <input type="text" id="eDate" class="date-be" inputmode="numeric" maxlength="10" placeholder="วว/ดด/ปปปป" autocomplete="off">
+          <button type="button" class="btn-ghost btn-cal" data-target="eDate" title="เลือกจากปฏิทิน">📅</button>
+          <input type="date" class="date-pick" tabindex="-1" aria-hidden="true">
+        </div>
+      </div>
+      <div class="field" style="flex:2.4"><label>จ่ายให้ (พิมพ์เป็นบรรทัดของตัวเอง เห็นชื่อเต็ม)</label><input type="text" id="ePayee" list="venList" autocomplete="off"></div>
+      <div class="field" style="flex:1.1" id="eReceiptWrap"><label>เลขที่ใบเสร็จ</label><input type="text" id="eReceipt" placeholder="กรอกเมื่อได้รับใบเสร็จ"></div>
+    </div>
+    <div class="field-row gv-only">
+      <div class="field" style="flex:1"><label>ประเภทค่าใช้จ่าย</label><input type="text" id="eCat" list="catList" autocomplete="off" placeholder="เลือกหรือพิมพ์ เช่น ค่าไฟฟ้า"></div>
+      <div class="field" style="flex:2"><label>หมายเหตุ (ไม่พิมพ์ลงใบ)</label><input type="text" id="eNote" placeholder="เช่น บิลเดือน พ.ย. 69 / เลขที่ผู้ใช้ไฟ"></div>
+    </div>
+    <div class="row vcalc" id="eCalc">
+      <b>ช่วยคำนวณ</b>
+      <label>รายการ</label><input type="text" id="cDesc" placeholder="เช่น ค่าโทรศัพท์" style="width:150px">
+      <label>ยอดก่อน VAT</label><input type="text" id="cBase" inputmode="decimal" style="width:100px">
+      <label><input type="checkbox" id="cVat" checked> VAT 7%</label>
+      <select id="cWht">
+        <option value="">ไม่หัก ณ ที่จ่าย</option>
+        <option value="1|ค่าขนส่ง 1%">หัก 1% ค่าขนส่ง</option>
+        <option value="2|ค่าโฆษณา 2%">หัก 2% ค่าโฆษณา</option>
+        <option value="3|ค่าบริการ 3%">หัก 3% ค่าบริการ</option>
+        <option value="5|ค่าเช่า 5%">หัก 5% ค่าเช่า</option>
+      </select>
+      <button class="btn-ghost btn-small" id="cApply">ใส่ในรายการ ↓</button>
+    </div>
+    <table class="impT" id="eLines">
+      <thead><tr><th>รายการ</th><th style="width:90px">รหัสบัญชี</th><th style="width:120px" class="num">Dr.</th><th style="width:120px" class="num">Cr.</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="field-row">
+      <div class="field" style="flex:.9"><label>วิธีจ่าย</label><select id="eMethod"><option value="เช็ค">เช็คธนาคาร</option><option value="โอน">โอนเงิน</option><option value="หักบัญชี">หักบัญชีอัตโนมัติ</option><option value="เงินสด">เงินสด</option></select></div>
+      <div class="field" style="flex:1.3"><label>ธนาคาร-สาขา</label><input type="text" id="eBank"></div>
+      <div class="field"><label id="eChkLbl">เลขที่เช็ค</label><input type="text" id="eChk"></div>
+      <div class="field" style="flex:1.1"><label>ลงวันที่</label>
+        <div class="date-wrap">
+          <input type="text" id="eChkDate" class="date-be" inputmode="numeric" maxlength="10" placeholder="วว/ดด/ปปปป" autocomplete="off">
+          <button type="button" class="btn-ghost btn-cal" data-target="eChkDate" title="เลือกจากปฏิทิน">📅</button>
+          <input type="date" class="date-pick" tabindex="-1" aria-hidden="true">
+        </div>
+      </div>
+    </div>
+    <div style="font-size:14px">จำนวนเงินจ่าย <b id="eNet"></b> บาท · <span id="eText" style="color:var(--ink-soft)"></span> <span id="eBal" class="impBad"></span></div>
+    <div class="check-line gv-only" id="eAddVenLine" style="margin-top:10px">
+      <input type="checkbox" id="eAddVen">
+      <label for="eAddVen">เพิ่ม "จ่ายให้" รายนี้ไว้ในรายชื่อเจ้าหนี้ (ครั้งหน้าเลือกแล้วใส่รายการให้เอง)</label>
+    </div>
+    <div class="check-line" id="eRememberLine" style="margin-top:10px">
+      <input type="checkbox" id="eRemember">
+      <label for="eRemember" id="eRememberLbl">จำ "จ่ายให้ / รายการ / รหัสบัญชี / ประเภทหัก ณ ที่จ่าย" ไว้ใช้ครั้งต่อไปของผู้จำหน่ายรายนี้ (เลขที่ใบเสร็จบันทึกทุกครั้งอยู่แล้ว)</label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="eClose">ปิด</button>
+      <button class="btn-danger gv-only" id="eGvCancel" style="display:none">ยกเลิกใบนี้</button>
+      <span style="margin-right:auto"></span>
+      <button class="btn-ghost" id="eSaveOnly">💾 บันทึก (ไม่พิมพ์)</button>
+      <button class="btn-ghost" id="ePrintItems">🖨️ พิมพ์เฉพาะช่องรายการ</button>
+      <button class="btn-primary" id="ePrintFull">🖨️ พิมพ์ทั้งใบ</button>
+    </div>
+  </div>
+</div>
+
+<datalist id="venList"></datalist>
+<datalist id="catList"></datalist>
+
+<div class="overlay" id="venOverlay">
+  <div class="modal" style="max-width:640px;border-top-color:#2f6fd0">
+    <h3 id="venTitle">เพิ่มเจ้าหนี้ / ผู้รับเงิน</h3>
+    <div class="vendor">ใส่แค่ชื่อก็บันทึกได้ ช่องอื่นค่อยมาเติมทีหลัง</div>
+    <div class="field-row">
+      <div class="field" style="flex:.7"><label>รหัส (ใน Autoflight)</label><input type="text" id="vnCode"></div>
+      <div class="field" style="flex:2"><label>ชื่อเจ้าหนี้ / ผู้รับเงิน *</label><input type="text" id="vnName"></div>
+    </div>
+    <div class="field"><label>ชื่อที่พิมพ์ในใบสำคัญจ่าย (เว้นว่าง = ใช้ชื่อข้างบน)</label><input type="text" id="vnPayee"></div>
+    <div class="field-row">
+      <div class="field" style="flex:2"><label>รายการจ่ายประจำ (ใส่ในใบสำคัญจ่ายให้อัตโนมัติ)</label><input type="text" id="vnDesc" placeholder="เช่น ชำระค่าวัตถุดิบ กระดาษสติกเกอร์ / ค่าไฟฟ้า"></div>
+      <div class="field" style="flex:.7"><label>รหัสบัญชี</label><input type="text" id="vnAcct"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label>ประเภทหัก ณ ที่จ่าย</label><input type="text" id="vnWht" list="whtList" placeholder="เช่น ค่าบริการ 3%"></div>
+      <div class="field"><label>เลขประจำตัวผู้เสียภาษี</label><input type="text" id="vnTax" inputmode="numeric"></div>
+      <div class="field"><label>โทรศัพท์</label><input type="text" id="vnPhone"></div>
+    </div>
+    <div class="field"><label>ที่อยู่</label><input type="text" id="vnAddr"></div>
+    <div class="field"><label>หมายเหตุ</label><input type="text" id="vnNote"></div>
+    <div class="modal-actions">
+      <button class="btn-danger admin-only" id="vnDel" style="display:none">ลบ</button>
+      <button class="btn-ghost" id="vnClose">ปิด</button>
+      <button class="btn-primary" id="vnSave">บันทึก</button>
+    </div>
+  </div>
+</div>
+<datalist id="whtList"><option value="ค่าขนส่ง 1%"><option value="ค่าโฆษณา 2%"><option value="ค่าบริการ 3%"><option value="ค่าจ้างทำของ 3%"><option value="ค่าเช่า 5%"></datalist>
+
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h3 id="mTitle">บันทึกการจ่าย</h3>
+    <div class="vendor" id="mVendor"></div>
+    <div class="msum" id="mSum"></div>
+    <div class="warn-line" id="mWarn" style="display:none"></div>
+
+    <div class="field">
+      <label>วิธีจ่าย</label>
+      <select id="mMethod">
+        <option value="เช็ค">เช็ค</option>
+        <option value="เงินสด">เงินสด</option>
+      </select>
+    </div>
+
+    <div class="field-row" id="checkNoWrap">
+      <div class="field"><label>เลขที่เช็ค</label><input type="text" id="mCheckNo"></div>
+      <div class="field"><label>วันที่ในเช็ค</label>
+        <div class="date-wrap">
+          <input type="text" id="mCheckDate" class="date-be" inputmode="numeric" maxlength="10" placeholder="วว/ดด/ปปปป" autocomplete="off">
+          <button type="button" class="btn-ghost btn-cal" data-target="mCheckDate" title="เลือกจากปฏิทิน">📅</button>
+          <input type="date" class="date-pick" tabindex="-1" aria-hidden="true">
+        </div>
+      </div>
+      <div class="field"><label>จำนวนเงินในเช็ค</label><input type="text" id="mCheckAmt" inputmode="decimal" placeholder="เช่น 15000.00"></div>
+    </div>
+    <div class="field" id="bankWrap"><label>ธนาคาร-สาขา (ใช้พิมพ์ในใบสำคัญจ่าย)</label><input type="text" id="mBank" placeholder="เช่น กสิกรไทย-รางน้ำ"></div>
+
+    <div class="field"><label>วันที่รับ (เว้นว่างได้ — กรอกตอนเจ้าหนี้มารับเช็ค)</label>
+      <div class="date-wrap">
+        <input type="text" id="mDate" class="date-be" inputmode="numeric" maxlength="10" placeholder="วว/ดด/ปปปป" autocomplete="off">
+        <button type="button" class="btn-ghost btn-cal" data-target="mDate" title="เลือกจากปฏิทิน">📅</button>
+        <input type="date" class="date-pick" tabindex="-1" aria-hidden="true">
+      </div>
+    </div>
+
+    <div id="whtBlock">
+      <div class="check-line">
+        <input type="checkbox" id="mWht">
+        <label for="mWht">มีการหัก ณ ที่จ่าย</label>
+      </div>
+      <div class="field" id="whtAmtWrap" style="display:none">
+        <label>ยอดหัก ณ ที่จ่าย (บาท)</label>
+        <input type="number" id="mWhtAmt" step="0.01">
+      </div>
+    </div>
+    <div class="hint" id="batchHint" style="display:none;margin:-4px 0 12px">จ่ายหลายรายการ: หัก ณ ที่จ่ายใช้ตามที่บันทึกไว้ของแต่ละรายการ — ถ้าต้องแก้ยอดหัก ให้บันทึกทีละรายการ</div>
+
+    <div class="field"><label>ผู้รับเช็ค/เงินสด</label><input type="text" id="mReceiver"></div>
+
+    <div class="check-line">
+      <input type="checkbox" id="mNewRound">
+      <label for="mNewRound">มีการวางบิลรอบใหม่</label>
+    </div>
+    <div class="field" id="newRoundWrap" style="display:none">
+      <label>วันนัดจ่ายรอบใหม่ (วว/ดด/ปปปป พ.ศ.)</label>
+      <div class="date-wrap">
+        <input type="text" id="mNewRoundDate" class="date-be" inputmode="numeric" maxlength="10" placeholder="วว/ดด/ปปปป" autocomplete="off">
+        <button type="button" class="btn-ghost btn-cal" data-target="mNewRoundDate" title="เลือกจากปฏิทิน">📅</button>
+        <input type="date" class="date-pick" tabindex="-1" aria-hidden="true">
+      </div>
+    </div>
+
+    <div class="field"><label>หมายเหตุ</label><textarea id="mNote" rows="2"></textarea></div>
+
+    <div class="modal-actions">
+      <button class="btn-danger" id="btnUnpay" style="display:none" title="กลับเป็นรอจ่าย และล้างข้อมูลเช็ค">ยกเลิกการจ่าย</button>
+      <button class="btn-danger admin-only" id="btnDelBill" style="display:none" title="ลบรายการที่นำเข้าผิด (ผู้ดูแลระบบ)">🗑 ลบรายการนี้</button>
+      <button class="btn-ghost" id="btnCancel">ปิด</button>
+      <button class="btn-primary" id="btnSave">บันทึกการจ่าย</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="impOverlay">
+  <div class="modal" style="max-width:1000px;max-height:92vh;display:flex;flex-direction:column">
+    <h3>นำเข้าใบรับวางบิลซื้อ (PLAYLST2.CSV)</h3>
+    <div class="vendor" id="impSummary"></div>
+    <div id="impBody" style="overflow:auto;flex:1"></div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="impCancel">ปิด</button>
+      <button class="btn-primary" id="impGo">นำเข้า</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="login" style="background:var(--bg);align-items:center;z-index:80">
+  <div class="modal" style="max-width:360px;text-align:center">
+    <div style="font-size:12px;color:var(--ink-soft);font-weight:700">V-Pack Printing &amp; Packaging Co., Ltd.</div>
+    <h3 style="margin:4px 0 16px">ระบบจ่ายเช็คและใบสำคัญจ่าย</h3>
+    <div class="field" style="text-align:left"><label>ผู้ใช้</label><select id="loginUser"></select></div>
+    <div class="field" style="text-align:left"><label>รหัสผ่าน</label><input type="password" id="loginPass" autocomplete="current-password"></div>
+    <div class="hint" style="margin:0 0 8px;text-align:left">ใช้บัญชีเดียวกับระบบเงินสดย่อย · ล็อกอินที่ไหนก็ได้ อีกหน้าจะเข้าให้เอง</div>
+    <div id="loginMsg" style="color:var(--red);font-size:13px;min-height:18px;margin-bottom:6px"></div>
+    <button class="btn-primary" id="loginGo" style="width:100%">เข้าสู่ระบบ</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ===== เชื่อมต่อ Supabase (โปรเจกต์เดียวกับระบบเงินสดย่อย · บัญชีผู้ใช้ชุดเดียวกัน) =====
+const SB_URL = 'https://zbfjdxyfhfcdskfnzvqk.supabase.co';
+const SB_KEY = 'sb_publishable_tWosSQpkv_NUNmsVyl7IKQ_MHmCdV36';
+const USERS = [
+  { label: 'ผู้ดูแลเงิน (เงินสดย่อย / จ่ายเช็ค)', email: 'cashier@vpack-pettycash.local' },
+  { label: 'ผู้ดูแลระบบ', email: 'admin@vpack-pettycash.local' }
+];
+const LAST_USER_KEY = 'vpack_pettycash_lastuser';
+// ลิงก์ Apps Script ของระบบเดิม (ใช้ตอนย้ายข้อมูลครั้งเดียว)
+const OLD_API_URL = 'https://script.google.com/macros/s/AKfycbyuWLyoXR6lfc-8P_hpCqEIqmBw0ssEQNb_CrcOhC7p7Ulba2JAQUUt3T6IQNlIrify/exec';
+let SB = null;
+const sb = () => SB || (SB = supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'vpack-pettycash-auth' } }));
+let USER = '', IS_ADMIN = false, LOADED = false, loadedAt = 0;
+let gvs = [];               // ใบสำคัญจ่ายทั่วไป
+let vendorList = [];        // เจ้าหนี้ / ผู้รับเงิน
+let rows = [];
+let openRows = [];          // รายการที่เปิดในหน้าบันทึกจ่าย (1 รายการ หรือหลายรายการเช็คใบเดียว)
+const selected = new Set(); // rowId ที่ติ๊กเลือกไว้
+let lastVisibleWait = [];
+let chkAmtAuto = true;      // จำนวนเงินในเช็คคำนวณให้อัตโนมัติ จนกว่าผู้ใช้จะแก้เอง
+
+const $ = s => document.querySelector(s);
+let toastTimer = null;
+const toast = (msg, err) => {
+  const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.className = 'toast', err ? 7000 : 2600); // ข้อความเตือนค้างนานขึ้นให้อ่านทัน
+};
+const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad2 = n => String(n).padStart(2,'0');
+const isoRe = /^\d{4}-\d{2}-\d{2}T/;
+
+// ตรวจวันที่จริง (กันกรณีเช่น 31/02) ปี >= 2400 ถือว่าเป็น พ.ศ. แล้วแปลงเป็น ค.ศ.
+function makeDate(y, mo, d){
+  if(y >= 2400) y -= 543;
+  const t = new Date(y, mo - 1, d);
+  if(t.getFullYear() !== y || t.getMonth() !== mo - 1 || t.getDate() !== d) return null;
+  return { y, m: mo, d };
+}
+// รับค่าจากชีตหรือช่องกรอกได้หลายรูปแบบ -> {y (ค.ศ.), m, d} หรือ null
+function parseDateAny(v){
+  if(!v) return null;
+  const s = String(v).trim();
+  let m;
+  if(isoRe.test(s)){                       // Google Sheets ส่งเซลล์วันที่มาแบบ 2026-09-22T17:00:00.000Z
+    const d = new Date(s);
+    if(isNaN(d)) return null;
+    const yy = d.getFullYear();   // ชีตอาจอ่าน 8-09-2569 เป็นปี ค.ศ. 2569 -> ถือเป็น พ.ศ.
+    return { y: yy >= 2400 ? yy - 543 : yy, m: d.getMonth() + 1, d: d.getDate() };
+  }
+  if((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) return makeDate(+m[1], +m[2], +m[3]);
+  if((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))) return makeDate(+m[3], +m[2], +m[1]);
+  if((m = s.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/))) return makeDate(+m[3], +m[2], +m[1]);
+  return null;
+}
+// แสดงผลเป็น วว/ดด/ปปปป (พ.ศ.) เช่น 23/09/2569 — ถ้าอ่านไม่ออกจะแสดงค่าเดิม
+function fmtDate(v){
+  if(!v) return '';
+  const p = parseDateAny(v);
+  return p ? `${pad2(p.d)}/${pad2(p.m)}/${p.y + 543}` : String(v);
+}
+// ค่าที่จะส่งไปเก็บในชีต: yyyy-mm-dd (ค.ศ.) เพื่อให้ Google Sheets รู้จักเป็นวันที่จริง
+function toYMD(v){
+  const p = parseDateAny(v);
+  return p ? `${p.y}-${pad2(p.m)}-${pad2(p.d)}` : '';
+}
+function todayBE(){
+  const n = new Date();
+  return `${pad2(n.getDate())}/${pad2(n.getMonth() + 1)}/${n.getFullYear() + 543}`;
+}
+// พิมพ์เฉพาะตัวเลข ระบบเติม / ให้เอง
+function maskDate(e){
+  const d = e.target.value.replace(/\D/g, '').slice(0, 8);
+  e.target.value = d.length > 4 ? `${d.slice(0,2)}/${d.slice(2,4)}/${d.slice(4)}`
+                 : d.length > 2 ? `${d.slice(0,2)}/${d.slice(2)}` : d;
+}
+document.querySelectorAll('.date-be').forEach(el => el.addEventListener('input', maskDate));
+// ปุ่ม 📅 เปิดปฏิทินของเบราว์เซอร์ แล้วแปลงผลที่เลือกเป็น พ.ศ. ใส่ช่อง
+document.querySelectorAll('.btn-cal').forEach(btn => {
+  const target = document.getElementById(btn.dataset.target);
+  const pick = btn.parentElement.querySelector('.date-pick');
+  if(typeof pick.showPicker !== 'function'){ btn.style.display = 'none'; return; }
+  btn.onclick = () => {
+    pick.value = toYMD(target.value);
+    try{ pick.showPicker(); }catch(e){}
+  };
+  pick.onchange = () => { if(pick.value){ target.value = fmtDate(pick.value); target.dispatchEvent(new Event('input', {bubbles:true})); } };
+});
+const whtOf = r => Number(r['หักณที่จ่าย'] || 0) || 0;
+const netOf = r => {
+  const n = r['ยอดจ่ายสุทธิ'];
+  return (n === '' || n == null) ? Number(r['ยอดเงิน'] || 0) - whtOf(r) : (Number(n) || 0);
+};
+const money = n => (Number(n)||0).toLocaleString('th-TH', {minimumFractionDigits:2, maximumFractionDigits:2});
+
+// เลขที่อ้างอิงที่ชีตแปลงเป็นวันที่เอง -> แสดงกลับเป็น dd-mm-yyyy ตามที่ export มา
+const refFmt = v => { const t = String(v ?? ''); if(!isoRe.test(t)) return t; const d = new Date(t); return isNaN(d) ? t : `${pad2(d.getDate())}-${pad2(d.getMonth()+1)}-${d.getFullYear()}`; };
+// สถานะจากชีต: 'จ่ายแล้ว' = บันทึกจ่ายในระบบนี้, 'ชำระแล้ว' = P จากโปรแกรมบัญชี, อื่นๆ = รอจ่าย
+const stateOf = r => r['สถานะ'] === 'จ่ายแล้ว' ? 'paid' : r['สถานะ'] === 'ชำระแล้ว' ? 'settled' : 'wait';
+function defaultBank(){ try{ return localStorage.getItem('bp_bank') || 'กสิกรไทย-รางน้ำ'; }catch(e){ return 'กสิกรไทย-รางน้ำ'; } }
+
+
+const NUM_KEYS = ['ยอดเงิน','หักณที่จ่าย','ยอดจ่ายสุทธิ','จำนวนเงินในเช็ค'];
+function normRow(r){
+  if((r['วันที่เอกสาร'] ?? '') === '' && r['วันที่'] != null) r['วันที่เอกสาร'] = r['วันที่'];       // หัวคอลัมน์ตาม export
+  if((r['เลขที่อ้างอิง'] ?? '') === '' && r['ใบรับวางบิล'] != null) r['เลขที่อ้างอิง'] = r['ใบรับวางบิล'];
+  NUM_KEYS.forEach(k => { if(typeof r[k] === 'string' && r[k].trim() !== ''){ const n = Number(r[k].replace(/,/g, '')); if(isFinite(n)) r[k] = n; } });
+  const st = String(r['สถานะ'] ?? '').trim();
+  r['สถานะ'] = (st === 'P' || st === 'p') ? 'ชำระแล้ว' : (st === '1' || st === '') ? 'รอจ่าย' : st;
+  return r;
+}
+// ---------- เข้าสู่ระบบ (Supabase Auth — บัญชีเดียวกับเงินสดย่อย) ----------
+const cleanRow = r => { const o = {}; Object.keys(r).forEach(k => o[k] = r[k] === null ? '' : r[k]); return o; };
+const isAuthErr = e => /JWT|jwt|401|not authenticated|เข้าสู่ระบบ|PGRST301/.test(String(e && (e.message || e.code) || ''));
+function niceErr(e){
+  const m = String(e && e.message || e || '');
+  if(/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'ติดต่อเซิร์ฟเวอร์ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่';
+  return m || 'เกิดข้อผิดพลาด';
+}
+const newRid = () => 'bp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9);
+async function fetchAll(table, order = 'Id'){
+  let out = [], from = 0;
+  while(true){
+    const res = await sb().from(table).select('*').order(order).range(from, from + 999);
+    if(res.error) throw res.error;
+    out = out.concat(res.data);
+    if(res.data.length < 1000) break;
+    from += 1000;
+  }
+  return out.map(cleanRow);
+}
+function showLogin(msg){
+  let last = ''; try{ last = localStorage.getItem(LAST_USER_KEY) || ''; }catch(e){}
+  $('#loginUser').innerHTML = USERS.map(u => `<option value="${esc(u.email)}"${u.email === last ? ' selected' : ''}>${esc(u.label)}</option>`).join('');
+  $('#loginMsg').textContent = msg || '';
+  $('#login').classList.add('open');
+  setTimeout(() => $('#loginPass').focus(), 50);
+}
+async function doLogin(){
+  const pw = $('#loginPass').value, em = $('#loginUser').value;
+  if(!pw){ $('#loginMsg').textContent = 'กรอกรหัสผ่าน'; return; }
+  const btn = $('#loginGo'); btn.disabled = true; btn.textContent = 'กำลังตรวจสอบ...';
+  try{
+    const res = await sb().auth.signInWithPassword({ email: em, password: pw });
+    if(res.error){
+      const m = String(res.error.message || '');
+      throw new Error(/Invalid login/i.test(m) ? 'รหัสผ่านไม่ถูกต้อง' : /rate|too many/i.test(m) ? 'ใส่รหัสผิดหลายครั้ง กรุณารอสักครู่แล้วลองใหม่' : niceErr(res.error));
+    }
+    try{ localStorage.setItem(LAST_USER_KEY, em); }catch(e){}
+    $('#login').classList.remove('open'); $('#loginPass').value = '';
+    await startApp();
+  }catch(err){
+    $('#loginMsg').textContent = err.message;
+  }finally{ btn.disabled = false; btn.textContent = 'เข้าสู่ระบบ'; }
+}
+async function startApp(){
+  let s = null;
+  try{ s = (await sb().auth.getSession()).data.session; }catch(e){}
+  if(!s){ showLogin(''); return; }
+  USER = (s.user && s.user.email || '').split('@')[0] || 'user';
+  try{
+    const set = await fetchAll('pc_settings', 'Key');
+    const row = set.find(r => r.Key === 'adminUsers');
+    IS_ADMIN = String(row && row.Value || 'admin').replace(/\s/g, '').split(',').includes(USER);
+  }catch(e){ IS_ADMIN = false; }
+  document.body.classList.toggle('admin', IS_ADMIN);
+  $('#who').textContent = '👤 ' + (IS_ADMIN ? 'ผู้ดูแลระบบ' : 'ผู้ดูแลเงิน');
+  await loadData();
+}
+async function logout(){
+  try{ await sb().auth.signOut(); }catch(e){}
+  rows = []; gvs = []; vendorList = []; LOADED = false; document.body.classList.remove('admin');
+  render(); renderGv(); renderVendors(); showLogin('ออกจากระบบแล้ว');
+}
+
+async function fetchRows(){
+  const data = await fetchAll('bp_bills');
+  return data.map(r => { r.rowId = r.Id; return normRow(r); });
+}
+async function loadGv(){ gvs = await fetchAll('bp_vouchers'); }
+
+async function loadData(){
+  toast('กำลังดึงข้อมูล...');
+  try{
+    [rows] = await Promise.all([fetchRows(), loadVendors(), loadGv()]);
+    LOADED = true; loadedAt = Date.now();
+    $('#lastSync').textContent = 'ดึงข้อมูลล่าสุด: ' + new Date().toLocaleString('th-TH');
+    render(); renderGv(); renderVendors();
+    toast('ดึงข้อมูลสำเร็จ ' + rows.length + ' รายการ');
+  }catch(err){
+    if(isAuthErr(err)){ showLogin('กรุณาเข้าสู่ระบบใหม่'); return; }
+    toast('ดึงข้อมูลไม่สำเร็จ: ' + niceErr(err), true);
+  }
+}
+// กลับมาที่หน้านี้หลังไปทำอย่างอื่นนาน ๆ → ดึงข้อมูลใหม่ให้เอง (ถ้าไม่ได้เปิดหน้าต่างแก้ไขค้างไว้)
+function quietRefresh(){
+  if(!LOADED || document.hidden || Date.now() - loadedAt < 60000) return;
+  if(document.querySelector('.overlay.open')) return;
+  loadData();
+}
+document.addEventListener('visibilitychange', quietRefresh);
+window.addEventListener('focus', quietRefresh);
+$('#btnLoad').onclick = loadData;
+$('#loginGo').onclick = doLogin;
+$('#loginPass').addEventListener('keydown', e => { if(e.key === 'Enter') doLogin(); });
+$('#btnLogout').onclick = () => { if(confirm('ออกจากระบบ? (ระบบเงินสดย่อยจะออกด้วย)')) logout(); };
+
+function render(){
+  const statusF = $('#filterStatus').value;
+  const vendorF = $('#filterVendor').value.trim().toLowerCase();
+  const lfField = $('#lfField').value;
+  const lfFrom = toYMD($('#lfFrom').value), lfTo = toYMD($('#lfTo').value);
+  let list = rows.filter(r => {
+    if(statusF === 'pickup'){ if(!(stateOf(r) === 'paid' && !toYMD(r['วันที่รับ']))) return false; }
+    else if(statusF !== 'all' && stateOf(r) !== statusF) return false;
+    if(vendorF){
+      const hay = ((r['ชื่อผู้จำหน่าย']||'') + (r['รหัสผู้จำหน่าย']||'')).toLowerCase();
+      if(!hay.includes(vendorF)) return false;
+    }
+    if(lfFrom || lfTo){
+      const d = toYMD(r[lfField]);
+      if(!d) return false;
+      if(lfFrom && d < lfFrom) return false;
+      if(lfTo && d > lfTo) return false;
+    }
+    return true;
+  });
+  // เรียงตามวันนัดจ่าย (ใกล้ถึงก่อน) แล้วตามชื่อผู้จำหน่าย
+  list.sort((a, b) => (toYMD(a['วันนัดจ่าย']) || '9999').localeCompare(toYMD(b['วันนัดจ่าย']) || '9999') ||
+    String(a['ชื่อผู้จำหน่าย'] || '').localeCompare(String(b['ชื่อผู้จำหน่าย'] || ''), 'th'));
+
+  // เก็บเฉพาะรายการที่เลือกซึ่งยังรอจ่ายและยังแสดงอยู่
+  lastVisibleWait = list.filter(r => stateOf(r) === 'wait').map(r => r.rowId);
+  const vis = new Set(lastVisibleWait);
+  [...selected].forEach(id => { if(!vis.has(id)) selected.delete(id); });
+
+  const today = ymd(new Date());
+  const n7 = new Date(); n7.setDate(n7.getDate() + 7); const soon = ymd(n7);
+  const isOverdue = r => { const d = toYMD(r['วันนัดจ่าย']); return stateOf(r) === 'wait' && d && d < today; };
+
+  const tbody = $('#tbody');
+  tbody.innerHTML = '';
+  $('#emptyMsg').style.display = list.length ? 'none' : 'block';
+
+  list.forEach(r => {
+    const st = stateOf(r), isPaid = st === 'paid', od = isOverdue(r);
+    const tr = document.createElement('tr');
+    tr.className = 'r-' + (od ? 'overdue' : st);
+    const waitPick = isPaid && !toYMD(r['วันที่รับ']);
+    const pickDays = waitPick && toYMD(r['วันนัดจ่าย']) ? Math.floor((new Date(today) - new Date(toYMD(r['วันนัดจ่าย']))) / 864e5) : 0;
+    const badge = od ? '<span class="badge overdue">เลยกำหนด</span>'
+      : waitPick ? `<span class="badge pickup" title="บันทึกจ่ายแล้ว แต่ยังไม่มีวันที่รับ">รอมารับเช็ค${pickDays > 0 ? ' ' + pickDays + ' วัน' : ''}</span>`
+      : `<span class="badge ${st}">${{paid:'จ่ายแล้ว', settled:'ชำระแล้ว (บัญชี)', wait:'รอจ่าย'}[st]}</span>`;
+    tr.innerHTML = `
+      <td class="sel no-print" data-label="เลือก">${st === 'wait' ? `<input type="checkbox" class="rowSel"${selected.has(r.rowId) ? ' checked' : ''}>` : ''}</td>
+      <td class="nw" data-label="วันที่เอกสาร">${esc(fmtDate(r['วันที่เอกสาร']))}</td>
+      <td class="nw" data-label="วันนัดจ่าย">${esc(fmtDate(r['วันนัดจ่าย']))}</td>
+      <td class="nw" data-label="เลขที่อ้างอิง">${esc(refFmt(r['เลขที่อ้างอิง']))}</td>
+      <td data-label="ผู้จำหน่าย">${esc(r['ชื่อผู้จำหน่าย'])}</td>
+      <td class="num nw" data-label="ยอดเงิน">${money(r['ยอดเงิน'])}</td>
+      <td class="nw" data-label="สถานะ">${badge}${isPaid && r['เลขที่เช็ค'] ? ` <span style="font-size:12px;color:var(--ink-soft)">เช็ค ${esc(r['เลขที่เช็ค'])}</span>` : ''}</td>
+      <td class="nw"></td>`;
+    const cb = tr.querySelector('.rowSel');
+    if(cb) cb.onchange = () => { cb.checked ? selected.add(r.rowId) : selected.delete(r.rowId); updateSelBar(); };
+    const btn = document.createElement('button');
+    btn.className = 'btn-row-action';
+    btn.textContent = isPaid ? 'แก้ไข' : 'บันทึกจ่าย';
+    btn.onclick = () => openModal([r]);
+    if(st !== 'settled') tr.lastElementChild.appendChild(btn);
+    tbody.appendChild(tr);
+  });
+  const shownAmt = list.reduce((s, r) => s + (Number(r['ยอดเงิน']) || 0), 0);
+  $('#tfoot').innerHTML = list.length ? `<tr><td class="sel no-print"></td><td colspan="4">รวมที่แสดง ${list.length} รายการ</td><td class="num nw">${money(shownAmt)}</td><td colspan="2"></td></tr>` : '';
+  updateSelBar();
+
+  const total = rows.length;
+  const paid = rows.filter(r => r['สถานะ'] === 'จ่ายแล้ว').length;
+  const waitRows = rows.filter(r => stateOf(r) === 'wait');
+  const waitAmt = waitRows.reduce((s,r)=>s+Number(r['ยอดเงิน']||0),0);
+  const odRows = waitRows.filter(isOverdue);
+  const pickN = rows.filter(r => stateOf(r) === 'paid' && !toYMD(r['วันที่รับ'])).length;
+  const soonRows = waitRows.filter(r => { const d = toYMD(r['วันนัดจ่าย']); return d && d >= today && d <= soon; });
+  $('#stats').innerHTML = `
+    <div class="stat"><div class="n">${total}</div><div class="l">รายการทั้งหมด</div></div>
+    <div class="stat"><div class="n">${waitRows.length}</div><div class="l">รอจ่าย</div></div>
+    <div class="stat"><div class="n">${paid}</div><div class="l">จ่ายแล้ว${pickN ? ` · <span style="color:#2f5fd0;font-weight:700">รอมารับเช็ค ${pickN}</span>` : ''}</div></div>
+    <div class="stat"><div class="n">${money(waitAmt)}</div><div class="l">ยอดรอจ่าย (บาท)</div></div>
+    <div class="stat"><div class="n">${odRows.length}</div><div class="l">เลยกำหนดจ่าย · ครบใน 7 วัน ${soonRows.length} รายการ (${money(soonRows.reduce((s,r)=>s+Number(r['ยอดเงิน']||0),0))})</div></div>`;
+  renderReport();
+  renderVouchers();
+}
+
+// ---------- เลือกหลายรายการ -> จ่ายด้วยเช็ค/เงินสดใบเดียว ----------
+function updateSelBar(){
+  const list = rows.filter(r => selected.has(r.rowId));
+  $('#selBar').classList.toggle('show', list.length > 0);
+  const vendors = new Set(list.map(r => r['ชื่อผู้จำหน่าย']));
+  $('#selInfo').innerHTML = `เลือก <b>${list.length}</b> รายการ · ยอดจ่ายสุทธิรวม <b>${money(list.reduce((s, r) => s + netOf(r), 0))}</b> บาท` +
+    (vendors.size > 1 ? ` · <span style="color:var(--red)">มี ${vendors.size} ผู้จำหน่าย</span>` : '');
+  const sa = $('#selAll');
+  const n = lastVisibleWait.filter(id => selected.has(id)).length;
+  sa.checked = n > 0 && n === lastVisibleWait.length;
+  sa.indeterminate = n > 0 && n < lastVisibleWait.length;
+}
+$('#selAll').onchange = e => {
+  lastVisibleWait.forEach(id => e.target.checked ? selected.add(id) : selected.delete(id));
+  render();
+};
+$('#btnClearSel').onclick = () => { selected.clear(); render(); };
+$('#btnPaySel').onclick = () => {
+  const list = rows.filter(r => selected.has(r.rowId));
+  if(list.length) openModal(list);
+};
+$('#filterStatus').onchange = render;
+$('#filterVendor').oninput = render;
+$('#lfField').onchange = render;
+['#lfFrom', '#lfTo'].forEach(id => $(id).addEventListener('input', render));
+function setListRange(from, to){
+  $('#lfFrom').value = from ? fmtDate(from) : '';
+  $('#lfTo').value = to ? fmtDate(to) : '';
+  render();
+}
+$('#lfThisMonth').onclick = () => {
+  const n = new Date();
+  setListRange(ymd(new Date(n.getFullYear(), n.getMonth(), 1)), ymd(new Date(n.getFullYear(), n.getMonth() + 1, 0)));
+};
+$('#lfLastMonth').onclick = () => {
+  const n = new Date();
+  setListRange(ymd(new Date(n.getFullYear(), n.getMonth() - 1, 1)), ymd(new Date(n.getFullYear(), n.getMonth(), 0)));
+};
+$('#lfClear').onclick = () => setListRange('', '');
+
+function printCurrent(){
+  const now = new Date().toLocaleString('th-TH');
+  if(activeView === 'report'){
+    $('#printTitle').textContent = {all: 'รายงานการจ่ายเงิน (เช็ค / โอน / เงินสด)', bill: 'รายงานการจ่ายเจ้าหนี้ (จากใบวางบิล)', gv: 'รายงานใบสำคัญจ่ายทั่วไป'}[$('#rType').value];
+    const from = fmtDate($('#rFrom').value), to = fmtDate($('#rTo').value);
+    const method = $('#rMethod').value, q = $('#rSearch').value.trim();
+    $('#printMeta').textContent = `พิมพ์เมื่อ ${now}` +
+      (from || to ? ` · ${$('#rField').value}: ${from || '-'} ถึง ${to || '-'}` : ' · ทุกช่วงเวลา') +
+      (method !== 'all' ? ` · วิธีจ่าย: ${method}` : '') + (q ? ` · ค้นหา: ${q}` : '');
+  }else{
+    $('#printTitle').textContent = 'รายงานใบรับวางบิล / การจ่ายเช็ค';
+    const statusLabel = {wait:'รอจ่ายเท่านั้น', all:'ทั้งหมด', paid:'จ่ายแล้วเท่านั้น', pickup:'จ่ายแล้ว รอมารับเช็ค', settled:'ชำระแล้วในระบบบัญชี'}[$('#filterStatus').value];
+    const vendorLabel = $('#filterVendor').value.trim();
+    $('#printMeta').textContent = `พิมพ์เมื่อ ${now} · ตัวกรอง: ${statusLabel}` + (vendorLabel ? ` · ค้นหา: ${vendorLabel}` : '');
+  }
+  window.print();
+}
+$('#btnPrint').onclick = printCurrent;
+$('#rPrint').onclick = printCurrent;
+
+// ---------- แท็บ ----------
+let activeView = 'main';
+function setView(v){
+  activeView = v; document.body.dataset.view = v;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === v));
+  $('#viewMain').classList.toggle('active', v === 'main');
+  $('#viewReport').classList.toggle('active', v === 'report');
+  $('#viewVoucher').classList.toggle('active', v === 'voucher');
+  $('#viewGv').classList.toggle('active', v === 'gv');
+  $('#viewVendors').classList.toggle('active', v === 'vendors');
+  if(v === 'report') renderReport();
+  if(v === 'voucher') renderVouchers();
+  if(v === 'gv') renderGv();
+  if(v === 'vendors') renderVendors();
+}
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => setView(t.dataset.view));
+
+// ---------- แท็บรายงาน ----------
+// ใบสำคัญจ่ายทั่วไป -> แถวรายงานหน้าตาเดียวกับใบวางบิล
+const gvReportRows = () => gvs.filter(g => g.Status !== 'ยกเลิก').map(g => ({ _gv: true, 'สถานะ': 'จ่ายแล้ว',
+  'วันที่เอกสาร': g.Date, 'วันนัดจ่าย': '', 'วันที่รับ': g.Date, 'ชื่อผู้จำหน่าย': g.Payee, 'รหัสผู้จำหน่าย': g.VendorCode, 'เลขที่อ้างอิง': g.No,
+  'ยอดเงิน': Number(g.Amount) || 0, 'หักณที่จ่าย': Number(g.Wht) || 0, 'ยอดจ่ายสุทธิ': Number(g.Net) || 0, 'วิธีจ่าย': g.Method,
+  'เลขที่เช็ค': g.ChkNo, 'วันที่ในเช็ค': g.ChkDate, 'จำนวนเงินในเช็ค': g.Method === 'เช็ค' ? Number(g.Net) || 0 : '', 'ผู้รับ': '',
+  'หมายเหตุ': [g.Category, gvDesc(g), g.Note].filter(Boolean).join(' · ') }));
+function reportRows(){
+  const field = $('#rField').value, type = $('#rType').value;
+  const from = toYMD($('#rFrom').value), to = toYMD($('#rTo').value);
+  const method = $('#rMethod').value;
+  const q = $('#rSearch').value.trim().toLowerCase();
+  const src = type === 'gv' ? gvReportRows() : type === 'bill' ? rows : rows.concat(gvReportRows());
+  return src.filter(r => {
+    if(r['สถานะ'] !== 'จ่ายแล้ว') return false;
+    if(method !== 'all' && r['วิธีจ่าย'] !== method) return false;
+    if(from || to){
+      const d = toYMD(r[field]);
+      if(!d) return false;
+      if(from && d < from) return false;
+      if(to && d > to) return false;
+    }
+    if(q){
+      const hay = [r['ชื่อผู้จำหน่าย'], r['รหัสผู้จำหน่าย'], r['เลขที่เช็ค'], r['เลขที่อ้างอิง']].join(' ').toLowerCase();
+      if(!hay.includes(q)) return false;
+    }
+    return true;
+  }).sort((a, b) =>
+    (toYMD(a['วันที่รับ']) || '9999').localeCompare(toYMD(b['วันที่รับ']) || '9999') ||
+    String(a['เลขที่เช็ค'] || '').localeCompare(String(b['เลขที่เช็ค'] || ''), 'th', {numeric:true}));
+}
+
+function renderReport(){
+  const list = reportRows();
+  const body = $('#rBody');
+  body.innerHTML = '';
+  $('#rEmpty').style.display = list.length ? 'none' : 'block';
+  let sumAmt = 0, sumWht = 0, sumNet = 0;
+  list.forEach(r => {
+    const wht = whtOf(r), net = netOf(r), amt = Number(r['ยอดเงิน'] || 0);
+    sumAmt += amt; sumWht += wht; sumNet += net;
+    const tr = document.createElement('tr');
+    tr.className = 'r-paid';
+    tr.innerHTML = `
+      <td class="nw" data-label="วันที่เอกสาร">${esc(fmtDate(r['วันที่เอกสาร']) || '-')}</td>
+      <td class="nw" data-label="วันนัดจ่าย">${esc(fmtDate(r['วันนัดจ่าย']) || '-')}</td>
+      <td class="nw" data-label="วันที่รับ">${esc(fmtDate(r['วันที่รับ']) || '-')}</td>
+      <td data-label="ผู้จำหน่าย">${esc(r['ชื่อผู้จำหน่าย'])}</td>
+      <td class="nw" data-label="เลขที่อ้างอิง">${esc(refFmt(r['เลขที่อ้างอิง']))}${r._gv ? ' <span class="tag">ทั่วไป</span>' : ''}</td>
+      <td class="num nw" data-label="ยอดเงิน">${money(amt)}</td>
+      <td class="num nw" data-label="หัก ณ ที่จ่าย">${wht > 0 ? money(wht) : '-'}</td>
+      <td class="num nw" data-label="ยอดจ่ายสุทธิ">${money(net)}</td>
+      <td class="nw" data-label="วิธีจ่าย">${esc(METHOD_TXT[r['วิธีจ่าย']] || r['วิธีจ่าย'] || '-')}</td>
+      <td class="nw" data-label="เลขที่เช็ค">${esc(r['เลขที่เช็ค'] || '-')}</td>
+      <td class="nw" data-label="วันที่ในเช็ค">${esc(fmtDate(r['วันที่ในเช็ค']) || '-')}</td>
+      <td class="num nw" data-label="จำนวนเงินในเช็ค">${Number(r['จำนวนเงินในเช็ค'])>0 ? money(r['จำนวนเงินในเช็ค']) : '-'}</td>
+      <td data-label="ผู้รับ">${esc(r['ผู้รับ'] || '-')}</td>
+      <td data-label="หมายเหตุ">${esc(r['หมายเหตุ'] || '')}</td>`;
+    body.appendChild(tr);
+  });
+  $('#rStats').innerHTML = `
+    <div class="stat"><div class="n">${list.length}</div><div class="l">รายการที่จ่ายแล้ว</div></div>
+    <div class="stat"><div class="n">${money(sumAmt)}</div><div class="l">ยอดเงินรวม (บาท)</div></div>
+    <div class="stat"><div class="n">${money(sumWht)}</div><div class="l">หัก ณ ที่จ่ายรวม (บาท)</div></div>
+    <div class="stat"><div class="n">${money(sumNet)}</div><div class="l">ยอดจ่ายสุทธิรวม (บาท)</div></div>`;
+}
+
+['#rField', '#rMethod', '#rType'].forEach(id => $(id).onchange = renderReport);
+['#rFrom', '#rTo', '#rSearch'].forEach(id => $(id).addEventListener('input', renderReport));
+
+function setRange(from, to){
+  $('#rFrom').value = from ? fmtDate(from) : '';
+  $('#rTo').value = to ? fmtDate(to) : '';
+  renderReport();
+}
+const ymd = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+$('#rThisMonth').onclick = () => {
+  const n = new Date();
+  setRange(ymd(new Date(n.getFullYear(), n.getMonth(), 1)), ymd(new Date(n.getFullYear(), n.getMonth() + 1, 0)));
+};
+$('#rLastMonth').onclick = () => {
+  const n = new Date();
+  setRange(ymd(new Date(n.getFullYear(), n.getMonth() - 1, 1)), ymd(new Date(n.getFullYear(), n.getMonth(), 0)));
+};
+$('#rClear').onclick = () => setRange('', '');
+
+// ส่งออก CSV (เปิดด้วย Excel ได้ ภาษาไทยไม่เพี้ยน)
+$('#rCsv').onclick = () => {
+  const list = reportRows();
+  if(!list.length){ toast('ไม่มีข้อมูลให้ส่งออก', true); return; }
+  const head = ['วันที่เอกสาร','วันนัดจ่าย','วันที่รับ','ผู้จำหน่าย','เลขที่อ้างอิง','ยอดเงิน','หัก ณ ที่จ่าย','ยอดจ่ายสุทธิ','วิธีจ่าย','เลขที่เช็ค','วันที่ในเช็ค','จำนวนเงินในเช็ค','ผู้รับ','หมายเหตุ'];
+  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const lines = [head.map(q).join(',')].concat(list.map(r => [
+    fmtDate(r['วันที่เอกสาร']), fmtDate(r['วันนัดจ่าย']), fmtDate(r['วันที่รับ']), r['ชื่อผู้จำหน่าย'], refFmt(r['เลขที่อ้างอิง']),
+    Number(r['ยอดเงิน'] || 0).toFixed(2), whtOf(r).toFixed(2), netOf(r).toFixed(2),
+    METHOD_TXT[r['วิธีจ่าย']] || r['วิธีจ่าย'], r['เลขที่เช็ค'], fmtDate(r['วันที่ในเช็ค']), Number(r['จำนวนเงินในเช็ค'] || 0).toFixed(2), r['ผู้รับ'], r['หมายเหตุ']
+  ].map(q).join(',')));
+  const blob = new Blob(['\ufeff' + lines.join('\r\n')], {type: 'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `รายงานจ่ายเงิน-${todayBE().replace(/\//g, '-')}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+
+// ---------- หน้าบันทึกจ่าย ----------
+// ยอดที่ควรจ่ายจริง (ใช้เติมจำนวนเงินในเช็คให้อัตโนมัติ และเตือนถ้ากรอกไม่ตรง)
+function expectedNet(){
+  if(openRows.length === 1){
+    const amt = Number(openRows[0]['ยอดเงิน']) || 0;
+    return round2(amt - ($('#mWht').checked ? toNum($('#mWhtAmt').value) : 0));
+  }
+  return round2(openRows.reduce((s, r) => s + netOf(r), 0));
+}
+function refreshChkAmt(){ if(chkAmtAuto) $('#mCheckAmt').value = money(expectedNet()); updateSum(); }
+// กล่องตัวแดงใต้หัวข้อ: ยอดที่ต้องเขียนเช็คจริง + วันนัดจ่าย + เตือนต่าง ๆ
+function updateSum(){
+  if(!openRows.length) return;
+  const one = openRows.length === 1;
+  const amt = round2(openRows.reduce((s, r) => s + (Number(r['ยอดเงิน']) || 0), 0));
+  const net = expectedNet(), wht = round2(amt - net);
+  const dues = [...new Set(openRows.map(r => fmtDate(r['วันนัดจ่าย'])).filter(Boolean))];
+  const today = ymd(new Date());
+  const late = openRows.filter(r => { const d = toYMD(r['วันนัดจ่าย']); return stateOf(r) === 'wait' && d && d < today; }).length;
+  const chk = toNum($('#mCheckAmt').value);
+  let h = `ยอดเงิน ${money(amt)}` + (wht ? ` − หัก ณ ที่จ่าย ${money(wht)}` : '') +
+          ` → <b class="big">ยอดจ่ายสุทธิ ${money(net)} บาท</b>`;
+  h += `<br>วันนัดจ่าย <b>${esc(dues.join(', ') || '-')}</b>` + (late ? ` · <b>เลยกำหนดแล้ว${one ? '' : ' ' + late + ' รายการ'}</b>` : '');
+  if($('#mMethod').value === 'เช็ค' && $('#mCheckAmt').value.trim() !== '' && Math.abs(chk - net) >= 0.005)
+    h += `<br>⚠ จำนวนเงินในเช็ค ${money(chk)} ไม่เท่ากับยอดจ่ายสุทธิ (ต่าง ${money(Math.abs(chk - net))})`;
+  $('#mSum').innerHTML = h;
+}
+function toggleMethod(){
+  const isChk = $('#mMethod').value === 'เช็ค';
+  setTimeout(updateSum, 0);
+  $('#checkNoWrap').style.display = isChk ? '' : 'none';
+  $('#bankWrap').style.display = isChk ? '' : 'none';
+}
+
+function openModal(list){
+  openRows = list;
+  const one = list.length === 1, r = list[0];
+  const vendors = [...new Set(list.map(x => x['ชื่อผู้จำหน่าย']))];
+  $('#mTitle').textContent = one ? (stateOf(r) === 'paid' ? 'แก้ไขการจ่าย' : 'บันทึกการจ่าย') : `บันทึกจ่าย ${list.length} รายการ (เช็ค/เงินสดใบเดียวกัน)`;
+  $('#mVendor').innerHTML = one
+    ? esc(`${r['ชื่อผู้จำหน่าย']} · เลขที่อ้างอิง ${refFmt(r['เลขที่อ้างอิง'])} · ${money(r['ยอดเงิน'])} บาท`)
+    : esc(vendors.join(', ')) + '<br>' + list.map(x => esc(refFmt(x['เลขที่อ้างอิง'])) + ' (' + money(x['ยอดเงิน']) + ')').join(' · ') +
+      `<br>ยอดเงินรวม <b>${money(list.reduce((s, x) => s + (Number(x['ยอดเงิน']) || 0), 0))}</b> บาท`;
+  $('#mWarn').textContent = 'รายการที่เลือกมีหลายผู้จำหน่าย — ตรวจให้แน่ใจว่าจ่ายด้วยเช็คใบเดียวกันจริง';
+  $('#mWarn').style.display = vendors.length > 1 ? 'block' : 'none';
+  $('#mMethod').value = (one && r['วิธีจ่าย']) || 'เช็ค';
+  $('#mCheckNo').value = one ? (r['เลขที่เช็ค'] || '') : '';
+  $('#mCheckDate').value = one ? fmtDate(r['วันที่ในเช็ค']) : '';
+  $('#mBank').value = (one && r['ธนาคาร-สาขา']) || defaultBank();
+  $('#mDate').value = one ? fmtDate(r['วันที่รับ']) : '';   // ว่างไว้ก่อน — กรอกตอนเจ้าหนี้มารับเช็คจริง
+  $('#mWht').checked = one && whtOf(r) > 0;
+  $('#mWhtAmt').value = one && whtOf(r) > 0 ? whtOf(r) : '';
+  $('#whtAmtWrap').style.display = $('#mWht').checked ? 'block' : 'none';
+  $('#whtBlock').style.display = one ? '' : 'none';
+  $('#batchHint').style.display = one ? 'none' : 'block';
+  $('#mReceiver').value = one ? (r['ผู้รับ'] || '') : '';
+  $('#mNewRound').checked = one && r['วางบิลรอบใหม่'] === 'Y';
+  $('#mNewRoundDate').value = one ? fmtDate(r['วันนัดจ่ายรอบใหม่']) : '';
+  $('#newRoundWrap').style.display = $('#mNewRound').checked ? 'block' : 'none';
+  $('#mNote').value = one ? (r['หมายเหตุ'] || '') : '';
+  $('#mNote').placeholder = one ? '' : 'เว้นว่าง = คงหมายเหตุเดิมของแต่ละรายการ';
+  const saved = one ? r['จำนวนเงินในเช็ค'] : '';
+  chkAmtAuto = saved === '' || saved == null || Number(saved) === 0;
+  $('#mCheckAmt').value = chkAmtAuto ? '' : money(saved);
+  refreshChkAmt();
+  toggleMethod();
+  $('#btnUnpay').style.display = one && stateOf(r) === 'paid' ? '' : 'none';
+  $('#btnDelBill').style.display = one && IS_ADMIN ? '' : 'none';
+  $('#overlay').classList.add('open');
+}
+$('#btnCancel').onclick = () => $('#overlay').classList.remove('open');
+$('#mWht').onchange = e => { $('#whtAmtWrap').style.display = e.target.checked ? 'block' : 'none'; refreshChkAmt(); };
+$('#mWhtAmt').addEventListener('input', refreshChkAmt);
+$('#mCheckAmt').addEventListener('input', () => { chkAmtAuto = false; updateSum(); });
+// ใส่ , คั่นหลักให้อัตโนมัติเมื่อกรอกเสร็จ
+$('#mCheckAmt').addEventListener('blur', e => { if(e.target.value.trim() !== '') e.target.value = money(toNum(e.target.value)); });
+$('#mCheckAmt').addEventListener('focus', e => setTimeout(() => e.target.select(), 0));
+$('#mMethod').onchange = toggleMethod;
+$('#mNewRound').onchange = e => $('#newRoundWrap').style.display = e.target.checked ? 'block' : 'none';
+
+const checkOf = r => ({ ref: refFmt(r['เลขที่อ้างอิง']), amt: Number(r['ยอดเงิน']) || 0 });
+
+$('#btnSave').onclick = async () => {
+  const one = openRows.length === 1;
+  const method = $('#mMethod').value, isChk = method === 'เช็ค';
+  const recvText = $('#mDate').value.trim();
+  const recvYMD = toYMD(recvText);
+  if(recvText && !recvYMD){ toast('วันที่รับไม่ถูกต้อง กรอกเป็น วว/ดด/ปปปป เช่น 23/09/2569', true); $('#mDate').focus(); return; }
+  const chkText = isChk ? $('#mCheckDate').value.trim() : '';
+  const chkYMD = toYMD(chkText);
+  if(chkText && !chkYMD){ toast('วันที่ในเช็คไม่ถูกต้อง กรอกเป็น วว/ดด/ปปปป เช่น 23/09/2569', true); $('#mCheckDate').focus(); return; }
+  const roundOn = $('#mNewRound').checked;
+  const roundText = roundOn ? $('#mNewRoundDate').value.trim() : '';
+  const roundYMD = toYMD(roundText);
+  if(roundText && !roundYMD){ toast('วันนัดจ่ายรอบใหม่ไม่ถูกต้อง กรอกเป็น วว/ดด/ปปปป เช่น 23/09/2569', true); $('#mNewRoundDate').focus(); return; }
+  const wht1 = one && $('#mWht').checked ? round2(toNum($('#mWhtAmt').value)) : 0;
+  if(one && $('#mWht').checked && !(wht1 > 0)){ toast('กรอกยอดหัก ณ ที่จ่าย หรือเอาเครื่องหมายถูกออก', true); $('#mWhtAmt').focus(); return; }
+
+  const chkNo = isChk ? $('#mCheckNo').value.trim() : '';
+  const chkAmt = isChk && $('#mCheckAmt').value.trim() !== '' ? round2(toNum($('#mCheckAmt').value)) : '';
+  const exp = expectedNet();
+  if(isChk){
+    if(!chkNo && !confirm('ยังไม่ได้กรอกเลขที่เช็ค — บันทึกต่อเลยไหม?')) return;
+    if(!chkYMD && !confirm('ยังไม่ได้กรอกวันที่ในเช็ค — บันทึกต่อเลยไหม?')) return;
+    if(chkAmt !== '' && Math.abs(chkAmt - exp) >= 0.005 &&
+       !confirm(`จำนวนเงินในเช็ค ${money(chkAmt)} ไม่เท่ากับยอดจ่ายสุทธิ ${money(exp)} บาท\nบันทึกต่อไหม?`)) return;
+    if(chkNo){
+      const ids = new Set(openRows.map(x => x.rowId));
+      const other = rows.filter(x => !ids.has(x.rowId) && String(x['เลขที่เช็ค'] || '').trim() === chkNo);
+      if(other.length && !confirm(`เลขที่เช็ค ${chkNo} ถูกบันทึกไว้แล้วกับ ${[...new Set(other.map(x => x['ชื่อผู้จำหน่าย']))].join(', ')} (${other.length} รายการ)\nใช้เลขเช็คซ้ำต่อไหม?`)) return;
+    }
+  }
+  const bank = isChk ? $('#mBank').value.trim() : '';
+  if(bank) try{ localStorage.setItem('bp_bank', bank); }catch(e){}
+  const note = $('#mNote').value;
+  const items = openRows.map(r => {
+    const amount = Number(r['ยอดเงิน']) || 0;
+    const wht = one ? wht1 : whtOf(r);
+    const o = {
+      rowId: r.rowId, _check: checkOf(r),
+      'สถานะ': 'จ่ายแล้ว',
+      'วิธีจ่าย': method,
+      'เลขที่เช็ค': chkNo,
+      'ธนาคาร-สาขา': bank,
+      'วันที่ในเช็ค': chkYMD,
+      'จำนวนเงินในเช็ค': chkAmt,
+      'วันที่รับ': recvYMD,
+      'หักณที่จ่าย': wht,
+      'ยอดจ่ายสุทธิ': round2(amount - wht),
+      'ผู้รับ': $('#mReceiver').value.trim(),
+      'วางบิลรอบใหม่': roundOn ? 'Y' : 'N',
+      'วันนัดจ่ายรอบใหม่': roundYMD
+    };
+    if(one || note.trim()) o['หมายเหตุ'] = note;
+    return o;
+  });
+  await sendPay(items, 'บันทึก', 'paid');
+};
+
+$('#btnDelBill').onclick = async () => {
+  const r = openRows[0];
+  const reason = prompt(`ลบใบวางบิล ${refFmt(r['เลขที่อ้างอิง'])} ของ ${r['ชื่อผู้จำหน่าย']} (${money(r['ยอดเงิน'])} บาท) ออกจากระบบ?\nใช้กรณีนำเข้าผิดเท่านั้น (เก็บสำเนาไว้ในประวัติ)\n\nเหตุผลที่ลบ:`);
+  if(reason === null) return;
+  if(!reason.trim()){ toast('กรุณาใส่เหตุผลที่ลบ', true); return; }
+  const res = await postApi({ action: 'delete', kind: 'bill', id: r.rowId, reason: reason.trim() });
+  if(!res || !res.success){ toast((res && res.errors || [])[0] || 'ลบไม่สำเร็จ', true); return; }
+  selected.delete(r.rowId);
+  $('#overlay').classList.remove('open');
+  rows = await fetchRows(); render(); toast('ลบแล้ว');
+};
+$('#btnUnpay').onclick = async () => {
+  const r = openRows[0];
+  if(!confirm(`ยกเลิกการจ่ายของ ${r['ชื่อผู้จำหน่าย']} เลขที่อ้างอิง ${refFmt(r['เลขที่อ้างอิง'])} ?\nข้อมูลเช็ค/วันที่รับ/ผู้รับจะถูกล้าง และกลับเป็น "รอจ่าย"`)) return;
+  await sendPay([{ rowId: r.rowId, _check: checkOf(r), 'สถานะ': '1', 'วิธีจ่าย': '', 'เลขที่เช็ค': '', 'ธนาคาร-สาขา': '', 'วันที่ในเช็ค': '',
+    'จำนวนเงินในเช็ค': '', 'วันที่รับ': '', 'ผู้รับ': '', 'วางบิลรอบใหม่': '', 'วันนัดจ่ายรอบใหม่': '' }], 'ยกเลิกการจ่าย', 'wait');
+};
+
+// ส่งคำสั่งไปฐานข้อมูล: bp_api(action, payload) — คืน { success, errors, ... }
+async function postApi(payload){
+  const { action, ...rest } = payload;
+  try{
+    const res = await sb().rpc('bp_api', { action, payload: rest });
+    if(res.error){
+      if(isAuthErr(res.error)) showLogin('กรุณาเข้าสู่ระบบใหม่');
+      return { success: false, errors: [niceErr(res.error)] };
+    }
+    return res.data;
+  }catch(e){ return { success: false, errors: [niceErr(e)] }; }
+}
+
+async function sendPay(items, label, wantState){
+  const btns = [$('#btnSave'), $('#btnUnpay')];
+  btns.forEach(b => b.disabled = true);
+  const saveText = $('#btnSave').textContent;
+  $('#btnSave').textContent = 'กำลังบันทึก...';
+  toast('กำลัง' + label + '...');
+  try{
+    const res = await postApi({ action: 'pay', items });
+    let fresh;
+    try{ fresh = await fetchRows(); }
+    catch(e){ toast('เชื่อมต่อไม่ได้ ตรวจสอบอินเทอร์เน็ต แล้วกดบันทึกอีกครั้ง (กดซ้ำได้ ไม่เกิดรายการซ้ำ)', true); return; }
+    rows = fresh;
+    $('#lastSync').textContent = 'ดึงข้อมูลล่าสุด: ' + new Date().toLocaleString('th-TH');
+    const ok = items.filter(it => {
+      const r = rows.find(x => x.rowId === it.rowId);
+      return r && stateOf(r) === wantState && refKey(refFmt(r['เลขที่อ้างอิง'])) === refKey(it._check.ref);
+    }).length;
+    items.forEach(it => selected.delete(it.rowId));
+    $('#overlay').classList.remove('open');
+    render();
+    if(res && res.errors && res.errors.length) toast(res.errors[0], true);
+    else if(ok === items.length) toast(`${label}สำเร็จ ${ok} รายการ`);
+    else toast(`บันทึกได้ ${ok}/${items.length} รายการ — กด "ดึงข้อมูลล่าสุด" แล้วตรวจอีกครั้ง`, true);
+  }finally{
+    btns.forEach(b => b.disabled = false);
+    $('#btnSave').textContent = saveText;
+  }
+}
+// ===================== ใบสำคัญจ่าย =====================
+let vendorMap = new Map();   // คีย์ = รหัสผู้จำหน่าย (ถ้าไม่มีรหัสใช้ N|ชื่อ)
+let vouchers = [];
+const vSelected = new Set();
+let curV = null;
+const venKey = (code, name) => String(code || '').trim() || ('N|' + String(name || '').trim());
+const vendorKeyOf = r => venKey(r['รหัสผู้จำหน่าย'], r['ชื่อผู้จำหน่าย']);
+
+async function loadVendors(){
+  vendorList = await fetchAll('bp_vendors');
+  vendorMap = new Map(vendorList.map(v => [venKey(v.code, v.name), v]));
+  $('#venList').innerHTML = [...new Set(vendorList.flatMap(v => [v.payee || v.name]))].sort((a, b) => a.localeCompare(b, 'th')).map(n => `<option value="${esc(n)}">`).join('');
+}
+
+// จำนวนเงินเป็นตัวอักษร แบบ BAHTTEXT ของ Excel
+function bahtText(num){
+  num = round2(Math.abs(num));
+  const D = ['ศูนย์','หนึ่ง','สอง','สาม','สี่','ห้า','หก','เจ็ด','แปด','เก้า'];
+  const P = ['','สิบ','ร้อย','พัน','หมื่น','แสน'];
+  const read = n => {               // n = สตริงตัวเลขจำนวนเต็ม (อาจเกิน 6 หลัก)
+    n = n.replace(/^0+/, '');
+    if(!n) return '';
+    if(n.length > 6) return read(n.slice(0, -6)) + 'ล้าน' + read(n.slice(-6)).replace(/^หนึ่ง$/, 'เอ็ด');
+    let out = '';
+    for(let i = 0; i < n.length; i++){
+      const d = +n[i], pos = n.length - i - 1;
+      if(!d) continue;
+      if(pos === 1) out += (d === 1 ? '' : d === 2 ? 'ยี่' : D[d]) + 'สิบ';
+      else if(pos === 0 && d === 1 && n.length > 1) out += 'เอ็ด';
+      else out += D[d] + P[pos];
+    }
+    return out;
+  };
+  const [b, st] = num.toFixed(2).split('.');
+  const bt = read(b), sat = read(st);
+  if(!bt && !sat) return 'ศูนย์บาทถ้วน';
+  return (bt ? bt + 'บาท' : '') + (sat ? sat + 'สตางค์' : 'ถ้วน');
+}
+const m2 = n => (n === '' || n == null || isNaN(n)) ? '' : Number(n).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+const dShort = v => { const p = parseDateAny(v); return p ? `${p.d}/${p.m}/${p.y + 543}` : ''; };   // 8/10/2569 แบบในใบเดิม
+const NLINES = 5;   // แถวรายการ 10–14 ตามฟอร์ม Excel (แถว 15 = ยอดรวม Dr./Cr.)
+const blankLines = () => Array.from({length: NLINES}, () => ({ t: '', a: '', dr: '', cr: '' }));
+const receiptOf = list => [...new Set(list.map(r => String(r['เลขที่ใบเสร็จ'] || '').trim()).filter(Boolean))].join(', ');
+// ใส่บรรทัด "ใบเสร็จเลขที่ ..." ในช่องรายการ (แถวที่ 11 ถ้าว่าง)
+function putReceipt(L, rc){
+  let i = L.findIndex(l => /^ใบเสร็จเลขที่/.test(l.t));
+  if(i < 0) i = [1, 3, 2].find(j => !L[j].t && L[j].dr === '' && L[j].cr === '');
+  if(i === undefined) return L;
+  L[i] = rc ? { t: 'ใบเสร็จเลขที่ ' + rc, a: '', dr: '', cr: '' } : { t: '', a: '', dr: '', cr: '' };
+  return L;
+}
+
+// สร้างใบสำคัญจ่ายจากรายการที่จ่ายแล้ว: เช็คใบเดียว = ใบสำคัญจ่ายใบเดียว
+function buildVouchers(){
+  const groups = new Map();
+  rows.filter(r => stateOf(r) === 'paid').forEach(r => {
+    const chk = String(r['เลขที่เช็ค'] || '').trim();
+    const k = (r['วิธีจ่าย'] || 'เช็ค') === 'เช็ค' && chk ? `C|${chk}|${toYMD(r['วันที่ในเช็ค'])}` : `R|${r.rowId}`;
+    if(!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(r);
+  });
+  return [...groups].map(([k, list]) => makeVoucher(k, list));
+}
+function makeVoucher(key, list){
+  const r0 = list[0];
+  const isChk = (r0['วิธีจ่าย'] || 'เช็ค') === 'เช็ค';
+  const byV = new Map();
+  list.forEach(r => { const k = vendorKeyOf(r); if(!byV.has(k)) byV.set(k, []); byV.get(k).push(r); });
+  const L = blankLines(), labels = new Set(), payees = [];
+  let amt = 0, wht = 0, hasDesc = true, i = 0;
+  byV.forEach((rs, k) => {
+    const vd = vendorMap.get(k) || {};
+    const a = round2(rs.reduce((s, r) => s + (Number(r['ยอดเงิน']) || 0), 0));
+    const w = round2(rs.reduce((s, r) => s + whtOf(r), 0));
+    amt += a; wht += w;
+    if(w > 0 && vd.whtLabel) labels.add(vd.whtLabel);
+    if(!vd.desc) hasDesc = false;
+    payees.push(vd.payee || rs[0]['ชื่อผู้จำหน่าย']);
+    if(i < 2) L[i++] = { t: vd.desc || '', a: vd.acct || '', dr: a, cr: '' };
+    else L[1].dr = round2(L[1].dr + a);
+  });
+  amt = round2(amt); wht = round2(wht);
+  const net = round2(amt - wht);
+  // ตามฟอร์ม Excel: แถว 10 รายการ · 11 ภาษีซื้อ/ใบเสร็จ · 12–13 หัก ณ ที่จ่าย · 14 เช็ค/เงินสด
+  if(wht > 0) L[2] = { t: 'ภาษีเงินได้นิติบุคคลหัก ณ ที่จ่าย' + (labels.size ? ` (${[...labels].join(', ')})` : ''), a: '', dr: '', cr: wht };
+  L[4] = { t: isChk ? 'เช็คธนาคาร' : 'เงินสด', a: '', dr: '', cr: net };
+  const receipt = receiptOf(list);
+  if(receipt) putReceipt(L, receipt);
+  return {
+    key, rows: list, vkeys: [...byV.keys()], hasDesc,
+    date: fmtDate(r0['วันนัดจ่าย']) || fmtDate(r0['วันที่รับ']),
+    payee: payees.join(', '), lines: L, receipt, no: [...new Set(list.map(r => String(r['เลขที่ใบสำคัญจ่าย'] || '').trim()).filter(Boolean))][0] || '', method: isChk ? 'เช็ค' : 'เงินสด',
+    bank: isChk ? (r0['ธนาคาร-สาขา'] || defaultBank()) : '',
+    chk: isChk ? String(r0['เลขที่เช็ค'] || '') : '', chkDate: isChk ? fmtDate(r0['วันที่ในเช็ค']) : '',
+    net, sortDate: toYMD(r0['วันที่ในเช็ค']) || toYMD(r0['วันที่รับ']) || ''
+  };
+}
+
+function renderVouchers(){
+  vouchers = buildVouchers();
+  const from = toYMD($('#vFrom').value), to = toYMD($('#vTo').value);
+  const q = $('#vSearch').value.trim().toLowerCase(), show = $('#vShow').value;
+  const list = vouchers.filter(v => {
+    if(from && (!v.sortDate || v.sortDate < from)) return false;
+    if(to && (!v.sortDate || v.sortDate > to)) return false;
+    if(show === 'nodesc' && v.hasDesc) return false;
+    if(show === 'norc' && v.receipt) return false;
+    if(q && !(v.payee + ' ' + v.chk + ' ' + v.receipt + ' ' + v.no + ' ' + v.rows.map(r => r['ชื่อผู้จำหน่าย'] + ' ' + r['รหัสผู้จำหน่าย']).join(' ')).toLowerCase().includes(q)) return false;
+    return true;
+  }).sort((a, b) => b.sortDate.localeCompare(a.sortDate) || a.chk.localeCompare(b.chk));
+  const keys = new Set(list.map(v => v.key));
+  [...vSelected].forEach(k => { if(!keys.has(k)) vSelected.delete(k); });
+  const body = $('#vBody'); body.innerHTML = '';
+  $('#vEmpty').style.display = list.length ? 'none' : 'block';
+  list.forEach(v => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="sel no-print"><input type="checkbox"${vSelected.has(v.key) ? ' checked' : ''}></td>
+      <td class="nw">${v.no ? esc(v.no) : '<span style="color:var(--ink-soft)">-</span>'}</td>
+      <td class="nw">${esc(dShort(toYMD(v.date)))}</td>
+      <td>${esc(v.payee)}${v.rows.length > 1 ? ` <span style="font-size:12px;color:var(--ink-soft)">(${v.rows.length} บิล)</span>` : ''}</td>
+      <td>${v.hasDesc ? esc(v.lines.filter(l => l.dr !== '').map(l => l.t).join(' / ')) : '<span class="nodesc">ยังไม่ตั้งรายการจ่าย</span>'}</td>
+      <td class="nw">${v.receipt ? esc(v.receipt) : '<span style="color:var(--amber)">ยังไม่ได้รับ</span>'}</td>
+      <td class="nw">${esc(v.method)}</td><td class="nw">${esc(v.chk || '-')}</td>
+      <td class="nw">${esc(dShort(toYMD(v.chkDate)) || '-')}</td><td class="num nw">${money(v.net)}</td><td class="nw"></td>`;
+    tr.querySelector('input').onchange = e => { e.target.checked ? vSelected.add(v.key) : vSelected.delete(v.key); };
+    const b = document.createElement('button');
+    b.className = 'btn-row-action'; b.textContent = 'ดู / พิมพ์';
+    b.onclick = () => openVEditor(v);
+    tr.lastElementChild.appendChild(b);
+    body.appendChild(tr);
+  });
+  $('#vSelAll').checked = list.length > 0 && list.every(v => vSelected.has(v.key));
+  $('#vSelAll').onchange = e => { list.forEach(v => e.target.checked ? vSelected.add(v.key) : vSelected.delete(v.key)); renderVouchers(); };
+}
+['#vFrom', '#vTo', '#vSearch'].forEach(id => $(id).addEventListener('input', renderVouchers));
+$('#vShow').onchange = renderVouchers;
+function setVRange(from, to){ $('#vFrom').value = from ? fmtDate(from) : ''; $('#vTo').value = to ? fmtDate(to) : ''; renderVouchers(); }
+$('#vThisMonth').onclick = () => { const n = new Date(); setVRange(ymd(new Date(n.getFullYear(), n.getMonth(), 1)), ymd(new Date(n.getFullYear(), n.getMonth() + 1, 0))); };
+$('#vLastMonth').onclick = () => { const n = new Date(); setVRange(ymd(new Date(n.getFullYear(), n.getMonth() - 1, 1)), ymd(new Date(n.getFullYear(), n.getMonth(), 0))); };
+$('#vClear').onclick = () => setVRange('', '');
+try{ $('#vMode').value = localStorage.getItem('bp_vmode') || 'full'; }catch(e){}
+$('#vMode').onchange = () => { try{ localStorage.setItem('bp_vmode', $('#vMode').value); }catch(e){} };
+
+$('#vPrintSel').onclick = () => {
+  const list = vouchers.filter(v => vSelected.has(v.key));
+  if(!list.length){ toast('ติ๊กเลือกใบที่จะพิมพ์ก่อน', true); return; }
+  const miss = list.filter(v => !v.hasDesc).length;
+  if(miss && !confirm(`มี ${miss} ใบที่ยังไม่ได้ตั้ง "รายการจ่าย" ช่องรายการจะว่าง\nพิมพ์ต่อไหม? (หรือกด "ดู / พิมพ์" ทีละใบเพื่อใส่รายการ)`)) return;
+  assignNumbers(list);                 // ใส่เลขรันภายในให้ใบที่ยังไม่มี (ไม่พิมพ์ลงใบ)
+  printVouchers(list, $('#vMode').value);
+};
+
+// ---------- หน้าแก้ไขก่อนพิมพ์ (ใช้ทั้งใบจากวางบิล และใบสำคัญจ่ายทั่วไป) ----------
+const PAYLBL = { 'เช็ค': 'เช็คธนาคาร', 'เงินสด': 'เงินสด', 'โอน': 'โอนเงินธนาคาร', 'หักบัญชี': 'หักบัญชีธนาคาร' };
+const PAYRE = /^(เช็คธนาคาร|เงินสด|โอนเงินธนาคาร|หักบัญชีธนาคาร)$/;
+const METHOD_TXT = { 'เช็ค': 'เช็ค', 'เงินสด': 'เงินสด', 'โอน': 'โอนเงิน', 'หักบัญชี': 'หักบัญชีอัตโนมัติ' };
+const findVendor = name => { const n = String(name || '').trim(); return n ? vendorList.find(v => v.payee === n || v.name === n) : null; };
+function setLines(L){
+  const tb = $('#eLines tbody'); tb.innerHTML = '';
+  L.forEach(l => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><input type="text" value="${esc(l.t)}"></td><td><input type="text" value="${esc(l.a)}"></td>
+      <td><input type="text" class="n" inputmode="decimal" value="${l.dr === '' || l.dr == null ? '' : m2(l.dr)}"></td>
+      <td><input type="text" class="n" inputmode="decimal" value="${l.cr === '' || l.cr == null ? '' : m2(l.cr)}"></td>`;
+    tb.appendChild(tr);
+  });
+}
+function openVEditor(v){
+  curV = v;
+  const gv = v.kind === 'gv';
+  $('#vOverlay').classList.toggle('gv', gv);
+  $('#vTitle').textContent = gv ? (v.Id ? 'ใบสำคัญจ่ายทั่วไป ' + v.no + (v.status === 'ยกเลิก' ? ' (ยกเลิกแล้ว)' : '') : 'สร้างใบสำคัญจ่ายทั่วไป') : 'ใบสำคัญจ่าย';
+  $('#vInfo').innerHTML = gv ? 'ค่าใช้จ่ายที่จ่ายจากบัญชีบริษัท (ไม่ได้มาจากใบวางบิล) — กด 💾 บันทึก แล้วเก็บไว้ในระบบ ค้นย้อนหลังได้'
+    : v.rows.map(r => `${esc(r['ชื่อผู้จำหน่าย'])} · ${esc(refFmt(r['เลขที่อ้างอิง']))} · ${money(r['ยอดเงิน'])}`).join('<br>');
+  $('#eNo').value = v.no || (gv ? '' : nextVoucherNo(v.date));     // เลขรันภายในระบบ (ไม่พิมพ์ลงใบ)
+  $('#eNo').placeholder = gv ? 'ระบบออกเลขให้ตอนบันทึก' : '';
+  $('#eDate').value = v.date; $('#ePayee').value = v.payee || '';
+  $('#eMethod').value = v.method; $('#eBank').value = v.bank || ''; $('#eChk').value = v.chk || '';
+  $('#eChkDate').value = v.chkDate || ''; $('#eReceipt').value = v.receipt || '';
+  $('#eCat').value = v.category || ''; $('#eNote').value = v.note || '';
+  $('#eCalc').style.display = gv ? '' : 'none';
+  $('#cDesc').value = v.category || ''; $('#cBase').value = '';
+  setLines(v.lines);
+  const oneVendor = !gv && v.vkeys.length === 1;
+  $('#eRememberLine').style.display = oneVendor ? '' : 'none';
+  $('#eRemember').checked = oneVendor && !v.hasDesc;      // ผู้จำหน่ายที่ยังไม่เคยตั้ง -> ติ๊กให้จำอัตโนมัติ
+  $('#eAddVen').checked = false; updAddVen();
+  const locked = gv && v.status === 'ยกเลิก';
+  $('#eGvCancel').style.display = gv && v.Id && !locked ? '' : 'none';
+  $('#eSaveOnly').style.display = locked ? 'none' : '';
+  $('#eSaveOnly').textContent = gv ? '💾 บันทึก' : '💾 บันทึก (ไม่พิมพ์)';
+  methodUi();
+  calcV();
+  $('#vOverlay').classList.add('open');
+  if(oneVendor && !v.hasDesc) setTimeout(() => $('#eLines tbody input').focus(), 50);
+  else if(gv && !v.payee) setTimeout(() => $('#ePayee').focus(), 50);
+}
+function updAddVen(){
+  const gv = curV && curV.kind === 'gv', n = $('#ePayee').value.trim();
+  $('#eAddVenLine').style.display = gv && n && !findVendor(n) ? 'flex' : 'none';
+}
+function methodUi(){
+  const m = $('#eMethod').value;
+  $('#eChkLbl').textContent = m === 'เช็ค' ? 'เลขที่เช็ค' : m === 'เงินสด' ? 'เลขที่เอกสาร (ถ้ามี)' : 'เลขอ้างอิงการโอน (ถ้ามี)';
+}
+function readV(){
+  const lines = [...$('#eLines tbody').rows].map(tr => {
+    const i = tr.querySelectorAll('input');
+    const num = x => x.value.trim() === '' ? '' : round2(toNum(x.value));
+    return { t: i[0].value.trim(), a: i[1].value.trim(), dr: num(i[2]), cr: num(i[3]) };
+  });
+  return Object.assign({}, curV, {
+    no: $('#eNo').value.trim(), date: $('#eDate').value.trim(), payee: $('#ePayee').value.trim(), lines,
+    method: $('#eMethod').value, bank: $('#eBank').value.trim(), chk: $('#eChk').value.trim(),
+    chkDate: $('#eChkDate').value.trim(), receipt: $('#eReceipt').value.trim(),
+    category: $('#eCat').value.trim(), note: $('#eNote').value.trim()
+  });
+}
+// จำนวนเงินจ่าย = ยอด Cr. บรรทัดเช็ค/เงินสด/โอน (เหมือนสูตรใน Excel)
+function netOfV(v){
+  const pay = v.lines.filter(l => l.cr !== '' && /เช็ค|เงินสด|โอน|หักบัญชี/.test(l.t));
+  if(pay.length) return round2(pay.reduce((s, l) => s + l.cr, 0));
+  return round2(v.lines.reduce((s, l) => s + (l.dr || 0), 0) - v.lines.reduce((s, l) => s + (l.cr || 0), 0));
+}
+function calcV(){
+  const v = readV(), net = netOfV(v);
+  const dr = round2(v.lines.reduce((s, l) => s + (l.dr || 0), 0)), cr = round2(v.lines.reduce((s, l) => s + (l.cr || 0), 0));
+  $('#eNet').textContent = m2(net);
+  $('#eText').textContent = net ? bahtText(net) : '';
+  $('#eBal').textContent = Math.abs(dr - cr) >= 0.005 ? `⚠ Dr. ${m2(dr)} ≠ Cr. ${m2(cr)}` : '';
+}
+$('#eLines').addEventListener('input', calcV);
+$('#eLines').addEventListener('change', e => { if(e.target.classList.contains('n') && e.target.value.trim() !== '') e.target.value = m2(round2(toNum(e.target.value))); });
+$('#eClose').onclick = () => $('#vOverlay').classList.remove('open');
+// พิมพ์เลขที่ใบเสร็จ -> ใส่บรรทัด "ใบเสร็จเลขที่ ..." ในช่องรายการให้ทันที (เฉพาะใบจากวางบิล)
+$('#eReceipt').addEventListener('input', () => {
+  if(curV && curV.kind === 'gv') return;
+  const v = readV(); putReceipt(v.lines, v.receipt);
+  [...$('#eLines tbody').rows].forEach((tr, i) => { tr.querySelector('input').value = v.lines[i].t; });
+});
+$('#eMethod').onchange = () => {
+  const m = $('#eMethod').value;
+  [...$('#eLines tbody').querySelectorAll('tr td:first-child input')].forEach(i => { if(PAYRE.test(i.value.trim())) i.value = PAYLBL[m]; });
+  if(m !== 'เงินสด' && !$('#eBank').value) $('#eBank').value = defaultBank();
+  methodUi(); calcV();
+};
+// เลือก "จ่ายให้" จากรายชื่อเจ้าหนี้ -> ใส่รายการจ่ายประจำให้
+$('#ePayee').addEventListener('input', () => {
+  updAddVen();
+  if(!curV || curV.kind !== 'gv') return;
+  const ven = findVendor($('#ePayee').value);
+  if(!ven) return;
+  const first = $('#eLines tbody input');
+  if(ven.desc && !first.value.trim()){ first.value = ven.desc; $('#eLines tbody tr td:nth-child(2) input').value = ven.acct || ''; }
+  if(ven.desc && !$('#cDesc').value.trim()) $('#cDesc').value = ven.desc;
+  if(ven.whtLabel){ const o = [...$('#cWht').options].find(o => o.value.split('|')[1] === ven.whtLabel); if(o) $('#cWht').value = o.value; }
+});
+$('#eCat').addEventListener('input', () => {
+  const c = $('#eCat').value.trim(), first = $('#eLines tbody input');
+  if(c && !$('#cDesc').value.trim()) $('#cDesc').value = c;
+  if(c && !first.value.trim() && CATS.includes(c)) first.value = c;
+});
+// ช่วยคำนวณ: ยอดก่อน VAT + VAT 7% - หัก ณ ที่จ่าย
+$('#cApply').onclick = () => {
+  const base = round2(toNum($('#cBase').value));
+  if(!base){ toast('กรอกยอดก่อน VAT', true); return; }
+  const vat = $('#cVat').checked ? round2(base * 0.07) : 0;
+  const [rate, label] = ($('#cWht').value || '').split('|');
+  const wht = rate ? round2(base * Number(rate) / 100) : 0;
+  const L = blankLines(), old = readV().lines[0];
+  L[0] = { t: $('#cDesc').value.trim() || $('#eCat').value.trim() || 'ค่าใช้จ่าย', a: old.a || '', dr: base, cr: '' };
+  if(vat) L[1] = { t: 'ภาษีซื้อ', a: '', dr: vat, cr: '' };
+  if(wht) L[2] = { t: `ภาษีเงินได้นิติบุคคลหัก ณ ที่จ่าย (${label})`, a: '', dr: '', cr: wht };
+  L[4] = { t: PAYLBL[$('#eMethod').value], a: '', dr: '', cr: round2(base + vat - wht) };
+  setLines(L); calcV();
+};
+async function rememberVendor(v){
+  const r0 = v.rows[0];
+  const descLine = v.lines.find(l => l.dr !== '' && l.t) || v.lines[0];
+  const whtLine = v.lines.find(l => /หัก ณ ที่จ่าย/.test(l.t));
+  const m = whtLine && whtLine.t.match(/\(([^)]*)\)\s*$/);
+  const old = vendorMap.get(v.vkeys[0]) || {};
+  const item = { code: String(r0['รหัสผู้จำหน่าย'] || ''), name: String(r0['ชื่อผู้จำหน่าย'] || ''), payee: v.payee,
+                 desc: descLine.t, acct: descLine.a, whtLabel: m ? m[1] : (old.whtLabel || '') };
+  if(!item.desc){ toast('ยังไม่ได้พิมพ์รายการจ่าย', true); return false; }
+  const res = await postApi({ action: 'vendor', item });
+  try{ await loadVendors(); renderVendors(); }catch(e){}
+  const ok = !!(res && res.success);
+  toast(ok ? 'จำค่าเริ่มต้นของผู้จำหน่ายนี้แล้ว' : 'บันทึกค่าเริ่มต้นไม่สำเร็จ: ' + ((res && res.errors || [])[0] || ''), !ok);
+  return ok;
+}
+// บันทึกเลขที่ใบเสร็จลงชีต (ทุกบิลที่จ่ายด้วยเช็คใบนี้)
+async function saveReceipt(v){
+  if(v.no) rememberNo(v.no);
+  if(!v.rows || (v.receipt === (curV.receipt || '') && v.no === (curV.no || ''))) return true;
+  const items = v.rows.map(r => ({ rowId: r.rowId, _check: checkOf(r), 'เลขที่ใบเสร็จ': v.receipt, 'เลขที่ใบสำคัญจ่าย': v.no }));
+  const res = await postApi({ action: 'pay', items });
+  try{ rows = await fetchRows(); }catch(e){}
+  const ok = v.rows.every(r0 => { const r = rows.find(x => x.rowId === r0.rowId); return r && String(r['เลขที่ใบเสร็จ'] || '').trim() === v.receipt && (!v.no || String(r['เลขที่ใบสำคัญจ่าย'] || '').trim() === v.no); });
+  if(!ok) toast(res && res.errors && res.errors[0] ? res.errors[0] : 'บันทึกไม่สำเร็จ — กด "ดึงข้อมูลล่าสุด" แล้วลองใหม่', true);
+  else { curV.receipt = v.receipt; curV.no = v.no; }
+  return ok;
+}
+async function saveEditor(v){
+  if(v.kind === 'gv') return !!(await saveGv(v));
+  let ok = await saveReceipt(v);
+  if($('#eRememberLine').style.display !== 'none' && $('#eRemember').checked) ok = (await rememberVendor(v)) && ok;
+  else if(ok && v.rows) toast('บันทึกแล้ว');
+  render();
+  return ok;
+}
+async function editorPrint(mode){
+  const v = readV(); v.net = netOfV(v);
+  if(v.kind === 'gv'){
+    if(v.status !== 'ยกเลิก'){ const res = await saveGv(v); if(!res) return; v.no = res.no; }
+    printVouchers([v], mode);
+    return;
+  }
+  printVouchers([v], mode);
+  await saveEditor(v);
+}
+$('#ePrintFull').onclick = () => editorPrint($('#vMode').value === 'items' ? 'full' : $('#vMode').value);
+$('#ePrintItems').onclick = () => editorPrint('items');
+$('#eSaveOnly').onclick = async () => { if(await saveEditor(readV())) $('#vOverlay').classList.remove('open'); };
+
+// ===================== ใบสำคัญจ่ายทั่วไป =====================
+const CATS = ['ค่าไฟฟ้า', 'ค่าน้ำประปา', 'ค่าโทรศัพท์', 'ค่าอินเทอร์เน็ต', 'ค่าเช่า', 'ค่าประกันสังคม', 'ค่าภาษี / ค่าธรรมเนียม', 'ค่าบริการ', 'ค่าซ่อมแซม', 'อื่น ๆ'];
+const gSelected = new Set();
+const padLines = L => { const a = (Array.isArray(L) ? L : []).map(l => ({ t: l.t || '', a: l.a || '', dr: l.dr === '' || l.dr == null ? '' : Number(l.dr), cr: l.cr === '' || l.cr == null ? '' : Number(l.cr) }));
+  while(a.length < NLINES) a.push({ t: '', a: '', dr: '', cr: '' }); return a; };
+const gvToV = g => ({ kind: 'gv', Id: g.Id, no: g.No, date: fmtDate(g.Date), payee: g.Payee, category: g.Category, note: g.Note,
+  lines: padLines(g.Lines), method: g.Method, bank: g.Bank, chk: g.ChkNo, chkDate: fmtDate(g.ChkDate), receipt: g.Receipt,
+  net: Number(g.Net) || 0, rows: null, vkeys: [], hasDesc: true, status: g.Status, sortDate: g.Date });
+const newGv = () => ({ kind: 'gv', Id: '', no: '', date: todayBE(), payee: '', category: '', note: '', lines: blankLines(), method: 'โอน',
+  bank: defaultBank(), chk: '', chkDate: '', receipt: '', net: 0, rows: null, vkeys: [], hasDesc: true, status: '', rid: newRid() });
+const gvDesc = g => (Array.isArray(g.Lines) ? g.Lines : []).filter(l => l.dr !== '' && l.dr != null && l.t && !/^ภาษีซื้อ/.test(l.t)).map(l => l.t).join(' / ');
+
+async function saveGv(v){
+  if(!v.payee){ toast('กรอกชื่อ "จ่ายให้" ก่อน', true); $('#ePayee').focus(); return null; }
+  const date = toYMD(v.date);
+  if(!date){ toast('วันที่ไม่ถูกต้อง กรอกเป็น วว/ดด/ปปปป เช่น 05/12/2569', true); $('#eDate').focus(); return null; }
+  const chkDate = v.chkDate ? toYMD(v.chkDate) : '';
+  if(v.chkDate && !chkDate){ toast('ลงวันที่ไม่ถูกต้อง กรอกเป็น วว/ดด/ปปปป', true); $('#eChkDate').focus(); return null; }
+  if(!(netOfV(v) > 0)){ toast('ยังไม่มียอดเงิน — กรอกยอดในช่องช่วยคำนวณแล้วกด "ใส่ในรายการ" หรือกรอกช่อง Dr./Cr. เอง', true); return null; }
+  if(v.method === 'เช็ค' && !v.chk && !confirm('ยังไม่ได้กรอกเลขที่เช็ค — บันทึกต่อไหม?')) return null;
+  const ven = findVendor(v.payee);
+  const btns = ['#eSaveOnly', '#ePrintFull', '#ePrintItems'].map(id => $(id));
+  btns.forEach(b => b.disabled = true);
+  try{
+    const res = await postApi({ action: 'gvSave', clientRequestId: v.Id ? undefined : (curV.rid || (curV.rid = newRid())),
+      v: { Id: v.Id || '', no: v.no, date, payee: v.payee, vendorCode: ven ? ven.code : '', category: v.category, lines: v.lines,
+           method: v.method, bank: v.bank, chk: v.chk, chkDate, receipt: v.receipt, note: v.note } });
+    if(!res || !res.success){ toast((res && res.errors || [])[0] || 'บันทึกไม่สำเร็จ', true); return null; }
+    curV.Id = res.id; curV.no = res.no; $('#eNo').value = res.no;
+    $('#vTitle').textContent = 'ใบสำคัญจ่ายทั่วไป ' + res.no; $('#eGvCancel').style.display = '';
+    if($('#eAddVen').checked && !ven){
+      const L0 = v.lines.find(l => l.dr !== '' && l.t) || {};
+      await postApi({ action: 'vendor', item: { name: v.payee, desc: L0.t || v.category, acct: L0.a || '' } });
+      $('#eAddVen').checked = false;
+      try{ await loadVendors(); renderVendors(); }catch(e){}
+    }
+    try{ await loadGv(); }catch(e){}
+    renderGv(); renderReport(); updAddVen();
+    toast('บันทึกแล้ว เลขที่ ' + res.no);
+    return res;
+  }finally{ btns.forEach(b => b.disabled = false); }
+}
+$('#eGvCancel').onclick = async () => {
+  if(!curV || !curV.Id) return;
+  const reason = prompt(`ยกเลิกใบสำคัญจ่าย ${curV.no} ?\nใบจะยังเก็บไว้ในระบบ (ขีดฆ่า) ไม่นับในรายงาน\n\nเหตุผลที่ยกเลิก:`);
+  if(reason === null) return;
+  if(!reason.trim()){ toast('กรุณาใส่เหตุผลที่ยกเลิก', true); return; }
+  const res = await postApi({ action: 'gvCancel', id: curV.Id, reason: reason.trim() });
+  if(!res || !res.success){ toast((res && res.errors || [])[0] || 'ยกเลิกไม่สำเร็จ', true); return; }
+  await loadGv(); renderGv(); renderReport();
+  $('#vOverlay').classList.remove('open');
+  toast('ยกเลิกใบ ' + curV.no + ' แล้ว');
+};
+function fillCats(){
+  const all = [...new Set(CATS.concat(gvs.map(g => g.Category).filter(Boolean)))];
+  $('#catList').innerHTML = all.map(c => `<option value="${esc(c)}">`).join('');
+  const cur = $('#gCat').value;
+  $('#gCat').innerHTML = '<option value="">ทุกประเภท</option>' + all.map(c => `<option${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('');
+}
+function gvList(){
+  const from = toYMD($('#gFrom').value), to = toYMD($('#gTo').value), cat = $('#gCat').value;
+  const q = $('#gSearch').value.trim().toLowerCase(), showC = $('#gShowCancel').checked;
+  return gvs.filter(g => {
+    if(!showC && g.Status === 'ยกเลิก') return false;
+    if(from && g.Date < from) return false;
+    if(to && g.Date > to) return false;
+    if(cat && g.Category !== cat) return false;
+    if(q && !([g.No, g.Payee, g.ChkNo, g.Receipt, g.Category, g.Note, gvDesc(g)].join(' ').toLowerCase().includes(q))) return false;
+    return true;
+  }).sort((a, b) => b.Date.localeCompare(a.Date) || b.No.localeCompare(a.No));
+}
+function renderGv(){
+  fillCats();
+  const list = gvList(), body = $('#gBody');
+  const ids = new Set(list.map(g => g.Id)); [...gSelected].forEach(id => { if(!ids.has(id)) gSelected.delete(id); });
+  body.innerHTML = '';
+  $('#gEmpty').style.display = list.length ? 'none' : 'block';
+  list.forEach(g => {
+    const cancel = g.Status === 'ยกเลิก';
+    const tr = document.createElement('tr');
+    if(cancel) tr.className = 'r-cancel';
+    tr.innerHTML = `<td class="sel no-print">${cancel ? '' : `<input type="checkbox"${gSelected.has(g.Id) ? ' checked' : ''}>`}</td>
+      <td class="nw">${esc(g.No)}</td><td class="nw">${esc(fmtDate(g.Date))}</td><td>${esc(g.Payee)}</td>
+      <td>${g.Category ? `<span class="tag">${esc(g.Category)}</span>` : ''}</td><td>${esc(gvDesc(g))}${cancel ? ` <span class="badge cancel" title="${esc(g.CancelReason)}">ยกเลิก</span>` : ''}</td>
+      <td class="nw">${g.Receipt ? esc(g.Receipt) : (cancel ? '' : '<span style="color:var(--amber)">ยังไม่ได้รับ</span>')}</td>
+      <td class="nw">${esc(METHOD_TXT[g.Method] || g.Method)}</td><td class="nw">${esc(g.ChkNo || '-')}</td>
+      <td class="num nw">${money(g.Net)}</td><td class="nw"></td>`;
+    const cb = tr.querySelector('input'); if(cb) cb.onchange = e => { e.target.checked ? gSelected.add(g.Id) : gSelected.delete(g.Id); };
+    const act = tr.lastElementChild;
+    const b1 = document.createElement('button'); b1.className = 'btn-row-action'; b1.textContent = cancel ? 'ดู' : 'ดู / แก้ / พิมพ์';
+    b1.onclick = () => openVEditor(gvToV(g)); act.appendChild(b1);
+    const b2 = document.createElement('button'); b2.className = 'btn-row-action'; b2.style.marginLeft = '4px'; b2.textContent = 'ทำซ้ำ';
+    b2.title = 'สร้างใบใหม่จากใบนี้ (เช่น บิลรายเดือน) — วันที่วันนี้ ล้างเลขเช็ค/ใบเสร็จ';
+    b2.onclick = () => { const v = gvToV(g); Object.assign(v, { Id: '', no: '', date: todayBE(), chk: '', chkDate: '', receipt: '', status: '', note: '', rid: newRid() }); openVEditor(v); };
+    act.appendChild(b2);
+    body.appendChild(tr);
+  });
+  const act = list.filter(g => g.Status !== 'ยกเลิก');
+  const sum = act.reduce((s, g) => s + Number(g.Net || 0), 0);
+  $('#gFoot').innerHTML = list.length ? `<tr><td class="sel no-print"></td><td colspan="8">รวม ${act.length} ใบ (ไม่นับใบที่ยกเลิก)</td><td class="num nw">${money(sum)}</td><td></td></tr>` : '';
+  const norc = act.filter(g => !g.Receipt).length;
+  const byCat = {}; act.forEach(g => { const c = g.Category || 'ไม่ระบุ'; byCat[c] = (byCat[c] || 0) + Number(g.Net || 0); });
+  const top = Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  $('#gStats').innerHTML = `<div class="stat"><div class="n">${act.length}</div><div class="l">ใบที่แสดง</div></div>
+    <div class="stat"><div class="n">${money(sum)}</div><div class="l">ยอดจ่ายรวม (บาท)</div></div>
+    <div class="stat"><div class="n">${norc}</div><div class="l">ยังไม่มีเลขที่ใบเสร็จ</div></div>` +
+    top.map(([c, v]) => `<div class="stat"><div class="n">${money(v)}</div><div class="l">${esc(c)}</div></div>`).join('');
+  $('#gSelAll').checked = act.length > 0 && act.every(g => gSelected.has(g.Id));
+  $('#gSelAll').onchange = e => { act.forEach(g => e.target.checked ? gSelected.add(g.Id) : gSelected.delete(g.Id)); renderGv(); };
+}
+['#gFrom', '#gTo', '#gSearch'].forEach(id => $(id).addEventListener('input', renderGv));
+['#gCat', '#gShowCancel'].forEach(id => $(id).onchange = renderGv);
+function setGRange(from, to){ $('#gFrom').value = from ? fmtDate(from) : ''; $('#gTo').value = to ? fmtDate(to) : ''; renderGv(); }
+$('#gThisMonth').onclick = () => { const n = new Date(); setGRange(ymd(new Date(n.getFullYear(), n.getMonth(), 1)), ymd(new Date(n.getFullYear(), n.getMonth() + 1, 0))); };
+$('#gLastMonth').onclick = () => { const n = new Date(); setGRange(ymd(new Date(n.getFullYear(), n.getMonth() - 1, 1)), ymd(new Date(n.getFullYear(), n.getMonth(), 0))); };
+$('#gClear').onclick = () => setGRange('', '');
+$('#gvNew').onclick = () => { if(!LOADED){ toast('รอโหลดข้อมูลสักครู่', true); return; } openVEditor(newGv()); };
+$('#gvPrintSel').onclick = () => {
+  const list = gvList().filter(g => gSelected.has(g.Id) && g.Status !== 'ยกเลิก').reverse();
+  if(!list.length){ toast('ติ๊กเลือกใบที่จะพิมพ์ก่อน', true); return; }
+  printVouchers(list.map(gvToV), $('#vMode').value);
+};
+
+// ===================== เจ้าหนี้ / ผู้รับเงิน =====================
+let curVen = null;
+function renderVendors(){
+  const q = $('#venSearch').value.trim().toLowerCase(), src = $('#venSrc').value;
+  const list = vendorList.filter(v => (!src || v.source === src) &&
+    (!q || [v.code, v.name, v.payee, v.taxId, v.desc, v.phone].join(' ').toLowerCase().includes(q)))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), 'th'));
+  const body = $('#venBody'); body.innerHTML = '';
+  $('#venEmpty').style.display = list.length ? 'none' : 'block';
+  list.forEach(v => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="nw">${esc(v.code)}</td><td>${esc(v.name)}</td><td>${v.payee && v.payee !== v.name ? esc(v.payee) : '<span style="color:var(--ink-soft)">-</span>'}</td>
+      <td>${v.desc ? esc(v.desc) : '<span style="color:var(--ink-soft)">-</span>'}</td><td class="nw">${esc(v.acct)}</td><td class="nw">${esc(v.whtLabel)}</td>
+      <td class="nw">${esc(v.taxId)}</td><td class="nw">${esc(v.phone)}</td><td class="nw"><span class="tag">${esc(v.source)}</span></td><td class="nw"></td>`;
+    const b = document.createElement('button'); b.className = 'btn-row-action'; b.textContent = 'แก้ไข'; b.onclick = () => venOpen(v);
+    tr.lastElementChild.appendChild(b);
+    body.appendChild(tr);
+  });
+}
+$('#venSearch').addEventListener('input', renderVendors);
+$('#venSrc').onchange = renderVendors;
+const VEN_F = { vnCode: 'code', vnName: 'name', vnPayee: 'payee', vnDesc: 'desc', vnAcct: 'acct', vnWht: 'whtLabel', vnTax: 'taxId', vnPhone: 'phone', vnAddr: 'address', vnNote: 'note' };
+function venOpen(v){
+  curVen = v || null;
+  $('#venTitle').textContent = v ? 'แก้ไขเจ้าหนี้ / ผู้รับเงิน' : 'เพิ่มเจ้าหนี้ / ผู้รับเงิน';
+  Object.entries(VEN_F).forEach(([id, k]) => $('#' + id).value = v ? (v[k] || '') : '');
+  $('#vnDel').style.display = v && IS_ADMIN ? '' : 'none';
+  $('#venOverlay').classList.add('open');
+  setTimeout(() => $(v ? '#vnDesc' : '#vnName').focus(), 50);
+}
+$('#venNew').onclick = () => venOpen(null);
+$('#vnClose').onclick = () => $('#venOverlay').classList.remove('open');
+$('#vnSave').onclick = async () => {
+  const item = {}; Object.entries(VEN_F).forEach(([id, k]) => item[k] = $('#' + id).value.trim());
+  if(!item.name){ toast('กรุณาใส่ชื่อ', true); $('#vnName').focus(); return; }
+  if(curVen) item.Id = curVen.Id;
+  const btn = $('#vnSave'); btn.disabled = true;
+  try{
+    const res = await postApi({ action: 'vendor', item });
+    if(!res || !res.success){ toast((res && res.errors || [])[0] || 'บันทึกไม่สำเร็จ', true); return; }
+    await loadVendors(); renderVendors(); renderVouchers();
+    $('#venOverlay').classList.remove('open');
+    toast('บันทึกแล้ว');
+  }finally{ btn.disabled = false; }
+};
+$('#vnDel').onclick = async () => {
+  if(!curVen) return;
+  const reason = prompt(`ลบ "${curVen.name}" ออกจากรายชื่อ?\n(ใบวางบิล/ใบสำคัญจ่ายที่มีอยู่ไม่หาย)\n\nเหตุผลที่ลบ:`);
+  if(reason === null) return;
+  if(!reason.trim()){ toast('กรุณาใส่เหตุผล', true); return; }
+  const res = await postApi({ action: 'delete', kind: 'vendor', id: curVen.Id, reason: reason.trim() });
+  if(!res || !res.success){ toast((res && res.errors || [])[0] || 'ลบไม่สำเร็จ', true); return; }
+  await loadVendors(); renderVendors();
+  $('#venOverlay').classList.remove('open'); toast('ลบแล้ว');
+};
+
+// ===================== ย้ายข้อมูลจาก Google Sheet เดิม (ผู้ดูแลระบบ ทำครั้งเดียว) =====================
+let migData = null;
+$('#migUrl').value = OLD_API_URL;
+const MIG_TEXT = ['สถานะ', 'รหัสผู้จำหน่าย', 'ชื่อผู้จำหน่าย', 'วิธีจ่าย', 'เลขที่เช็ค', 'ธนาคาร-สาขา', 'ผู้รับ', 'วางบิลรอบใหม่', 'หมายเหตุ', 'เลขที่ใบเสร็จ', 'เลขที่ใบสำคัญจ่าย'];
+const MIG_DATE = ['วันนัดจ่าย', 'วันที่เอกสาร', 'วันที่ในเช็ค', 'วันที่รับ', 'วันนัดจ่ายรอบใหม่'];
+const MIG_NUM = ['ยอดเงิน', 'หักณที่จ่าย', 'ยอดจ่ายสุทธิ', 'จำนวนเงินในเช็ค'];
+function migRow(r){
+  const keys = Object.keys(r);
+  const g = k => { if(k in r) return r[k]; const kk = keys.find(x => x.replace(/\s+/g, '') === k); return kk ? r[kk] : ''; };
+  const o = {};
+  MIG_TEXT.forEach(k => o[k] = String(g(k) ?? '').trim());
+  o['เลขที่อ้างอิง'] = String(refFmt(g('เลขที่อ้างอิง')) || '').trim();
+  const bad = [];
+  MIG_DATE.forEach(k => { const v = g(k); o[k] = toYMD(v); if(v && !o[k]) bad.push(k + ' ' + v); });
+  MIG_NUM.forEach(k => { const v = g(k); o[k] = (v === '' || v == null) ? '' : toNum(v); });
+  if(bad.length) o['หมายเหตุ'] = [o['หมายเหตุ'], '(ระบบเดิม: ' + bad.join(', ') + ')'].filter(Boolean).join(' ');
+  const st = g('บันทึกล่าสุด');
+  o['บันทึกล่าสุด'] = !st ? '' : isoRe.test(String(st)) ? new Date(st).toLocaleString('sv-SE', { timeZone: 'Asia/Bangkok' }) : String(st);
+  return o;
+}
+$('#migLoad').onclick = async () => {
+  const pw = $('#migPass').value;
+  if(!pw){ toast('ใส่รหัสผ่านของระบบเดิม (ที่ใช้เข้าหน้าจ่ายเช็คเดิม)', true); $('#migPass').focus(); return; }
+  const url = $('#migUrl').value.trim() || OLD_API_URL;
+  const q = extra => url + (url.includes('?') ? '&' : '?') + 'key=' + encodeURIComponent(pw) + (extra || '');
+  const btn = $('#migLoad'); btn.disabled = true;
+  $('#migResult').innerHTML = 'กำลังดึงข้อมูลจากชีตเดิม... (อาจใช้เวลาครึ่งนาที)';
+  try{
+    const [r1, r2] = await Promise.all([fetch(q()).then(r => r.json()), fetch(q('&sheet=vendors')).then(r => r.json()).catch(() => [])]);
+    if(r1 && r1.error === 'auth') throw new Error('รหัสผ่านระบบเดิมไม่ถูกต้อง');
+    if(!Array.isArray(r1)) throw new Error('อ่านข้อมูลจากชีตเดิมไม่ได้');
+    const list = r1.map(normRow).map(migRow).filter(x => x['ชื่อผู้จำหน่าย']);
+    const vend = Array.isArray(r2) ? r2.filter(v => v && (v.name || v.code)) : [];
+    const have = new Set(rows.map(sheetRefKey));
+    const fresh = list.filter(x => !have.has(refKey(x['เลขที่อ้างอิง']) + '|' + cents(x['ยอดเงิน'])));
+    const vNeed = vend.filter(v => v.desc && !(vendorMap.get(venKey(v.code, v.name)) || {}).desc);
+    migData = { list: fresh, vend: vNeed };
+    const paid = list.filter(x => x['สถานะ'] === 'จ่ายแล้ว').length;
+    $('#migResult').innerHTML = `พบในชีตเดิม <b>${list.length}</b> รายการ (จ่ายแล้ว ${paid} · ยอดรวม ${money(list.reduce((s, x) => s + (Number(x['ยอดเงิน']) || 0), 0))} บาท) · ค่าเริ่มต้นผู้จำหน่าย <b>${vend.length}</b> ราย<br>` +
+      `ยังไม่มีในระบบใหม่ <b>${fresh.length}</b> รายการ` + (vNeed.length ? ` · ค่าเริ่มต้นผู้จำหน่ายที่ยังไม่ได้ย้าย <b>${vNeed.length}</b> ราย ` : ' ') + (fresh.length || vNeed.length ? '<button class="btn-primary btn-small" id="migGo">ย้ายเข้าระบบใหม่</button>' : '<span class="impOk">✓ ย้ายครบแล้ว</span>');
+    const go = $('#migGo'); if(go) go.onclick = migGo;
+  }catch(err){
+    $('#migResult').innerHTML = `<span class="impBad">${esc(err.message === 'Failed to fetch' ? 'เชื่อมต่อระบบเดิมไม่ได้ ตรวจอินเทอร์เน็ต/ลิงก์ Apps Script' : err.message)}</span>`;
+  }finally{ btn.disabled = false; }
+};
+async function migGo(){
+  if(!migData) return;
+  const go = $('#migGo'); go.disabled = true; go.textContent = 'กำลังย้าย...';
+  let added = 0, skipped = 0;
+  const L = migData.list, N = 300;
+  for(let i = 0; i < Math.max(L.length, 1); i += N){
+    const res = await postApi({ action: 'migrate', rows: L.slice(i, i + N), vendors: i === 0 ? migData.vend : [] });
+    if(!res || !res.success){ $('#migResult').innerHTML += `<br><span class="impBad">ย้ายไม่สำเร็จ: ${esc((res && res.errors || [])[0] || '')} (ย้ายไปแล้ว ${added} รายการ — กดดึงข้อมูลใหม่แล้วย้ายต่อได้)</span>`; go.disabled = false; return; }
+    added += res.added; skipped += res.skipped;
+  }
+  migData = null;
+  await loadData();
+  $('#migResult').innerHTML = `<span class="impOk">✓ ย้ายเสร็จ เพิ่ม ${added} รายการ${skipped ? ` (ข้ามที่มีแล้ว ${skipped})` : ''}</span> — ตรวจยอดในแท็บ "รายการวางบิล" และ "รายงาน" ให้ตรงกับชีตเดิม`;
+}
+
+// ---------- ตั้งตำแหน่งพิมพ์ (เก็บในเครื่อง) ----------
+function getCal(){
+  let c = {};
+  try{ c = JSON.parse(localStorage.getItem('bp_vcal') || '{}'); }catch(e){}
+  return { x: Number(c.x) || 0, y: Number(c.y) || 0, scale: Number(c.scale) || 100, font: Number(c.font) || 100, preparer: c.preparer || '' };
+}
+$('#vCalib').onclick = () => {
+  const p = $('#vCalibPanel'), c = getCal();
+  p.style.display = p.style.display === 'none' ? 'flex' : 'none';
+  $('#vOffX').value = c.x; $('#vOffY').value = c.y; $('#vScale').value = c.scale; $('#vFont').value = c.font; $('#vPreparer').value = c.preparer;
+};
+function saveCal(){
+  try{ localStorage.setItem('bp_vcal', JSON.stringify({ x: +$('#vOffX').value || 0, y: +$('#vOffY').value || 0, scale: +$('#vScale').value || 100, font: +$('#vFont').value || 100, preparer: $('#vPreparer').value.trim() })); }catch(e){}
+}
+$('#vCalibSave').onclick = () => { saveCal(); toast('บันทึกตำแหน่งพิมพ์แล้ว'); };
+$('#vTest').onclick = () => {
+  saveCal();
+  const L = blankLines();
+  L[0] = { t: 'จ่ายชำระ ค่าวัตถุดิบ สติกเกอร์ (ทดสอบ)', a: '', dr: 1234.56, cr: '' };
+  L[2] = { t: 'ภาษีเงินได้นิติบุคคลหัก ณ ที่จ่าย (ค่าบริการ 3%)', a: '', dr: '', cr: 34.56 };
+  L[3] = { t: 'เช็คธนาคาร', a: '', dr: '', cr: 1200 };
+  L[1] = { t: 'ใบเสร็จเลขที่ RT00000000', a: '', dr: '', cr: '' };
+  L[4] = { t: 'เช็คธนาคาร', a: '', dr: '', cr: 1200 };
+  L[3] = { t: '', a: '', dr: '', cr: '' };
+  printVouchers([{ no: 'TEST', date: todayBE(), payee: 'บริษัท ทดสอบตำแหน่งพิมพ์ จำกัด (สำนักงานใหญ่)', lines: L, method: 'เช็ค', bank: defaultBank(),
+                   chk: '12345678', chkDate: todayBE(), net: 1200 }], $('#vMode').value);
+};
+
+// ---------- วาดใบสำคัญจ่าย A5 แนวนอน ตามฟอร์ม Excel (พิกัดวัดจากหน้าฟอร์ม กว้าง 928 × สูง 600 หน่วย) ----------
+const FW = 928, FH = 600;
+const BOX_W = 192, BOX_H = 124, LEFT = 9, TOP = 10;   // มม. — ขยับ/ย่อขยายได้ที่ "ตั้งตำแหน่งพิมพ์"
+const rowTop = r => 168 + 29 * (r - 9);              // แถว 9–17 ของตารางรายการ
+function voucherPage(v, mode){
+  const cal = getCal(), k = cal.scale / 100, sx = BOX_W / FW * k, sy = BOX_H / FH * k;
+  const R = (x1, y1, x2, y2) => `left:${(LEFT + cal.x + x1 * sx).toFixed(2)}mm;top:${(TOP + cal.y + y1 * sy).toFixed(2)}mm;width:${((x2 - x1) * sx).toFixed(2)}mm;height:${((y2 - y1) * sy).toFixed(2)}mm;`;
+  const out = [];
+  const side = {t:'top', b:'bottom', l:'left', r:'right'};
+  const box = (x1, y1, x2, y2, sides = 'tblr', style = 'solid') => out.push(`<div class="b" style="${R(x1, y1, x2, y2)}${[...sides].map(c => `border-${side[c]}:${style === 'double' ? '.8mm' : '.25mm'} ${style} #000;`).join('')}"></div>`);
+  const dots = (x1, y, x2) => box(x1, y - 1, x2, y, 'b', 'dotted');
+  const txt = (x1, y1, x2, y2, t, cls = '', align = 'left') => { if(t !== '' && t != null) out.push(`<div class="t ${cls}" style="${R(x1, y1, x2, y2)}justify-content:${align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start'}">${esc(t)}</div>`); };
+  const full = mode === 'full';
+  const [bankName, ...br] = String(v.bank || '').split('-');
+
+  if(full){
+    // หัวกระดาษ
+    box(0, 0, FW, 113); box(330, 0, 330, 113, 'l'); box(645, 0, 645, 77, 'l'); box(330, 77, FW, 77, 't');   // เส้นคั่นชื่อบริษัทยาวลงสุดกรอบ
+    txt(6, 0, 324, 113, 'บริษัท วี แพค การพิมพ์และบรรจุภัณฑ์ จำกัด', 'h co wrap', 'center');                          // ยาวเกินช่อง -> ขึ้นบรรทัดใหม่เอง
+    txt(330, 2, 645, 45, 'ใบสำคัญจ่ายเงิน', 'h big', 'center');
+    txt(330, 45, 645, 77, 'PAYMENT VOUCHER', 'h', 'center');
+    txt(650, 0, 700, 25, 'เลขที่ P', 'h sm'); txt(650, 25, 700, 51, 'วันที่', 'h sm', 'right'); txt(650, 51, 700, 77, 'จ่ายให้', 'h sm');
+    dots(700, 25, FW - 4); dots(700, 51, FW - 4);
+    // ตารางรายการ
+    box(0, 123, FW, 429); box(541, 123, 645, 429, 'lr'); box(787, 148, 787, 429, 'l');
+    box(0, 168, FW, 168, 't'); box(645, 148, FW, 148, 't');
+    for(let r = 10; r <= 17; r++) box(0, rowTop(r), FW, rowTop(r), 't');
+    txt(0, 123, 541, 168, 'รายการ', 'h', 'center'); txt(541, 123, 645, 168, 'รหัสบัญชี', 'h', 'center');
+    txt(645, 123, FW, 148, 'การบันทึกบัญชี', 'h', 'center'); txt(645, 148, 787, 168, 'Dr.', 'h sm', 'center'); txt(787, 148, FW, 168, 'Cr.', 'h sm', 'center');
+    // จำนวนเงินจ่าย
+    box(0, 429, FW, 473); box(307, 429, 307, 473, 'l');
+    txt(8, 429, 150, 473, 'จำนวนเงินจ่าย', 'h'); dots(130, 465, 266); txt(266, 429, 307, 473, 'บาท', 'h', 'center');
+    // วิธีจ่าย
+    box(0, 473, FW, 518); box(98, 473, 98, 518, 'l');
+    box(6, 482, 32, 510); txt(40, 473, 98, 518, 'เงินสด', 'h sm');
+    box(104, 482, 128, 510); txt(136, 473, 222, 518, 'เช็คธนาคาร', 'h sm');
+    dots(222, 508, 330); txt(334, 473, 380, 518, 'สาขา', 'h sm'); dots(380, 508, 578);
+    txt(588, 473, 645, 518, 'เลขที่เช็ค', 'h sm'); dots(645, 508, 772); txt(782, 473, 835, 518, 'ลงวันที่', 'h sm'); dots(835, 508, FW - 4);
+    // ช่องเซ็น
+    box(0, 518, FW, 600); box(0, 566, FW, 566, 't');
+    [162, 330, 482, 645, 787].forEach(x => box(x, 518, x, 600, 'l'));
+    ['ผู้รับเงิน','ผู้ลงบัญชี','ผู้ตรวจสอบ','ผู้อนุมัติ','ผู้รักษาเงิน','ผู้ผ่านบัญชี'].forEach((t, i) => {
+      const xs = [0, 162, 330, 482, 645, 787, FW]; txt(xs[i], 566, xs[i + 1], 600, t, 'h', 'center'); });
+    // ข้อมูล
+    txt(700, 25, FW, 51, dShort(toYMD(v.date)) || v.date, '', 'center');
+    txt(335, 77, FW - 2, 113, v.payee, '', 'right');            // ชื่อเจ้าหนี้บรรทัดของตัวเอง (เห็นเต็มชื่อ)
+    txt(130, 429, 266, 470, m2(v.net), '', 'right');
+    txt(307, 429, FW, 473, v.net ? bahtText(v.net) : '', 'baht', 'center');
+    txt(6, 482, 32, 510, v.method === 'เงินสด' ? '✓' : '', 'mark', 'center');
+    txt(104, 482, 128, 510, v.method === 'เช็ค' ? '✓' : '', 'mark', 'center');
+    if(v.method !== 'เงินสด'){
+      txt(222, 473, 330, 512, (v.method === 'เช็ค' ? '' : METHOD_TXT[v.method] + ' ') + bankName.trim(), '', 'center'); txt(380, 473, 578, 512, br.join('-').trim(), '', 'center');
+      txt(645, 473, 772, 512, v.chk, '', 'center'); txt(835, 473, FW, 512, dShort(toYMD(v.chkDate)) || v.chkDate, '', 'center');
+    }
+    txt(162, 518, 330, 566, cal.preparer, '', 'center');
+  }
+  // แถวรายการ 10–14 + ยอดรวมแถว 15 (พิมพ์ทั้งสองแบบ)
+  v.lines.forEach((l, i) => {
+    const y1 = rowTop(10 + i), y2 = y1 + 29;
+    const m = l.t.match(/^(ภาษีเงินได้.*?)\s*(\([^)]*\))\s*$/);
+    if(m) out.push(`<div class="t" style="${R(135, y1, 541, y2)}">${esc(m[1])}<span style="margin-left:9mm">${esc(m[2])}</span></div>`);
+    else if(PAYRE.test(l.t)) txt(150, y1, 541, y2, l.t);
+    else txt(58, y1, 541, y2, l.t);
+    txt(541, y1, 645, y2, l.a, '', 'center');
+    txt(645, y1, 787, y2, l.dr === '' ? '' : m2(l.dr), '', 'right'); txt(787, y1, FW, y2, l.cr === '' ? '' : m2(l.cr), '', 'right');
+  });
+  const sDr = round2(v.lines.reduce((s, l) => s + (l.dr || 0), 0)), sCr = round2(v.lines.reduce((s, l) => s + (l.cr || 0), 0));
+  if(sDr || sCr){                          // แถวยอดรวม: คำว่า "รวม" + ตัวหนา + เส้นคู่ใต้ตัวเลข แบบงบบัญชี
+    const y1 = rowTop(15);
+    txt(380, y1, 535, y1 + 29, 'รวม', 'h', 'right');
+    txt(645, y1, 787, y1 + 29, m2(sDr), 'h', 'right'); txt(787, y1, FW, y1 + 29, m2(sCr), 'h', 'right');
+    if(full) [[655, 781], [797, FW - 6]].forEach(([a, b]) => box(a, y1 + 23, b, y1 + 26, 'b', 'double'));
+  }
+  return `<div class="pg">${out.join('')}</div>`;
+}
+// ---------- เลขที่ใบสำคัญจ่าย: PV + ปี พ.ศ. 2 หลัก + เดือน + ลำดับ เช่น PV6912-001 (เริ่มใหม่ทุกเดือน) ----------
+function noPrefix(dateText){ const p = parseDateAny(dateText) || parseDateAny(todayBE()); return `PV${String(p.y + 543).slice(-2)}${pad2(p.m)}-`; }
+function lastNoLocal(){ try{ return JSON.parse(localStorage.getItem('bp_vno') || '{}'); }catch(e){ return {}; } }
+function rememberNo(no){
+  const m = String(no).match(/^(PV\d{4}-)(\d+)$/); if(!m) return;
+  const o = lastNoLocal(); if(!(o[m[1]] >= +m[2])){ o[m[1]] = +m[2]; try{ localStorage.setItem('bp_vno', JSON.stringify(o)); }catch(e){} }
+}
+function nextVoucherNo(dateText, extra = []){
+  const pre = noPrefix(dateText);
+  let max = lastNoLocal()[pre] || 0;
+  rows.map(r => String(r['เลขที่ใบสำคัญจ่าย'] || '')).concat(gvs.map(g => g.No), extra).forEach(n => { if(n.startsWith(pre)){ const k = parseInt(n.slice(pre.length), 10); if(k > max) max = k; } });
+  return pre + String(max + 1).padStart(3, '0');
+}
+// พิมพ์หลายใบ: ใส่เลขที่ให้ใบที่ยังไม่มี แล้วบันทึกลงชีต
+async function assignNumbers(list){
+  const given = [], items = [];
+  list.slice().sort((a, b) => a.sortDate.localeCompare(b.sortDate)).forEach(v => {
+    if(v.no) return;
+    v.no = nextVoucherNo(v.date, given); given.push(v.no); rememberNo(v.no);
+    v.rows.forEach(r => items.push({ rowId: r.rowId, _check: checkOf(r), 'เลขที่ใบสำคัญจ่าย': v.no }));
+  });
+  if(items.length){ const res = await postApi({ action: 'pay', items }); if(res && res.success === false) toast((res.errors || [])[0] || 'บันทึกเลขที่ไม่สำเร็จ', true); try{ rows = await fetchRows(); render(); }catch(e){} }
+}
+
+// ---------- ฟอร์มแบบใหม่ (A5 แนวนอน กระดาษเปล่า) หน้าตาเดียวกับใบสำคัญรับของ Autoflight ----------
+function voucherPageNew(v){
+  const cal = getCal(), k = cal.scale / 100;
+  const X = n => (LEFT + cal.x + n * k).toFixed(2), Y = n => (TOP - 3 + cal.y + n * k).toFixed(2), S = n => (n * k).toFixed(2);
+  const out = [];
+  const box = (x1, y1, x2, y2, css = 'border:.25mm solid #000') => out.push(`<div class="b" style="left:${X(x1)}mm;top:${Y(y1)}mm;width:${S(x2 - x1)}mm;height:${S(y2 - y1)}mm;${css}"></div>`);
+  const hl = (x1, y, x2, w = .25) => box(x1, y, x2, y, `border-top:${w}mm solid #000`);
+  const vl = (x, y1, y2) => box(x, y1, x, y2, 'border-left:.25mm solid #000');
+  const txt = (x1, y1, x2, y2, t, cls = '', align = 'left', raw = false) => { if(t !== '' && t != null) out.push(`<div class="t ${cls}" style="left:${X(x1)}mm;top:${Y(y1)}mm;width:${S(x2 - x1)}mm;height:${S(y2 - y1)}mm;justify-content:${align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start'}">${raw ? t : esc(t)}</div>`); };
+  const W = 192;
+  // หัวกระดาษ
+  txt(0, 0, 130, 6, 'บริษัท วี แพค การพิมพ์และบรรจุภัณฑ์ จำกัด สาขาที่ 00001', 'h');
+  txt(0, 6, 140, 10, 'เลขที่ 38 ซอยขวัญพัฒนา 2 ถนนอโศก-ดินแดง แขวงดินแดง เขตดินแดง กรุงเทพมหานคร 10400', 'xs');
+  txt(0, 10, 140, 14, 'เลขประจำตัวผู้เสียภาษีอากร : 0105546027079      สาขาที่ 00001', 'xs');
+  txt(130, 0, W, 8, 'ใบสำคัญจ่าย', 'h big', 'right');
+  txt(130, 8, W, 13, 'PAYMENT VOUCHER', 'sm', 'right');
+  hl(0, 15.5, W, .35);
+  // จ่ายให้ / เลขที่ / วันที่
+  const code = v.rows ? String(v.rows[0]['รหัสผู้จำหน่าย'] || '') : '';
+  const fullName = v.rows && v.rows.length ? [...new Set(v.rows.map(r => r['ชื่อผู้จำหน่าย']))].join(', ') : v.payee;
+  txt(0, 17, 16, 23, 'จ่ายให้ :', 'h sm');
+  txt(16, 17, 146, 23, fullName + (code && !fullName.includes(',') ? `  (${code})` : ''), 'h clip');
+  txt(148, 17, 163, 23, 'เลขที่ : P', 'sm', 'right'); box(164, 22.5, W, 22.5, 'border-top:.2mm dotted #000');   // ว่างไว้ให้สำนักงานบัญชีเขียนเลข
+  txt(148, 23, 163, 29, 'วันที่ :', 'sm', 'right'); txt(164, 23, W, 29, dShort(toYMD(v.date)) || v.date, '', 'center');
+  // รายละเอียดการจ่ายเงิน
+  const [bk, ...br] = String(v.bank || '').split('-');
+  box(0, 31, W, 46, 'border:.3mm solid #000;border-radius:1.5mm');
+  const cols = [[0, 34, 'จำนวนเงินที่จ่าย (บาท)'], [34, 78, 'เลขที่เช็ค/เอกสาร'], [78, 102, 'ลงวันที่'], [102, 124, 'จ่ายโดย'], [124, 158, 'ธนาคาร'], [158, W, 'สาขา']];
+  hl(0, 37.5, W); cols.slice(1).forEach(c => vl(c[0], 31, 46));
+  cols.forEach(c => txt(c[0], 31, c[1], 37.5, c[2], 'h xs', 'center'));
+  const bankPay = v.method !== 'เงินสด';
+  const vals = [m2(v.net), v.chk || '-', v.chkDate ? (dShort(toYMD(v.chkDate)) || v.chkDate) : '-', METHOD_TXT[v.method] || v.method, bankPay && bk.trim() ? bk.trim() : '-', bankPay && br.join('-').trim() ? br.join('-').trim() : '-'];
+  cols.forEach((c, i) => txt(c[0], 37.5, c[1], 46, vals[i], i === 0 ? 'h' : '', i === 0 ? 'right' : 'center'));
+  // อ้างอิง
+  const refs = v.rows ? [...new Set(v.rows.map(r => refFmt(r['เลขที่อ้างอิง'])))].join(', ') : '';
+  txt(0, 47, 112, 53, refs ? 'อ้างอิงใบวางบิล : ' + refs : '', 'sm');
+  txt(114, 47, 140, 53, 'ใบเสร็จเลขที่ :', 'sm', 'right');
+  if(v.receipt) txt(141, 47, W, 53, v.receipt, 'h', 'center'); else box(141, 52, W, 52, 'border-top:.2mm dotted #000');
+  // ตารางบันทึกบัญชี
+  box(0, 54, W, 103, 'border:.3mm solid #000;border-radius:1.5mm');
+  hl(0, 60, W); hl(0, 96, W); vl(22, 54, 96); vl(130, 54, 103); vl(161, 54, 103);
+  txt(0, 54, 22, 60, 'รหัสบัญชี', 'h xs', 'center'); txt(22, 54, 130, 60, 'รายการ / หมายเหตุ', 'h xs', 'center');
+  txt(130, 54, 161, 60, 'เดบิต / Debit', 'h xs', 'center'); txt(161, 54, W, 60, 'เครดิต / Credit', 'h xs', 'center');
+  const L = v.lines.filter(l => !/^ใบเสร็จเลขที่/.test(l.t) && (l.t || l.dr !== '' || l.cr !== ''));
+  L.forEach((l, i) => {
+    const y = 61 + i * 6.8, indent = l.dr === '' && l.cr !== '' ? 8 : 2;    // บรรทัดเครดิตเยื้องเข้า แบบ Autoflight
+    txt(0, y, 22, y + 6.8, l.a, '', 'center'); txt(22 + indent, y, 130, y + 6.8, l.t);
+    txt(130, y, 161, y + 6.8, l.dr === '' ? '' : m2(l.dr), '', 'right'); txt(161, y, W, y + 6.8, l.cr === '' ? '' : m2(l.cr), '', 'right');
+  });
+  const sDr = round2(v.lines.reduce((s, l) => s + (l.dr || 0), 0)), sCr = round2(v.lines.reduce((s, l) => s + (l.cr || 0), 0));
+  txt(0, 96, 130, 103, v.net ? `(${bahtText(v.net)})` : '', 'baht', 'center');
+  txt(130, 96, 161, 103, m2(sDr), 'h', 'right'); txt(161, 96, W, 103, m2(sCr), 'h', 'right');
+  // ลายเซ็น
+  const xs = [0, 32, 64, 96, 128, 160, W];
+  box(0, 105, W, 128, 'border:.3mm solid #000;border-radius:1.5mm'); hl(0, 121, W);
+  xs.slice(1, -1).forEach(x => vl(x, 105, 128));
+  ['ผู้รับเงิน', 'ผู้ลงบัญชี', 'ผู้ตรวจสอบ', 'ผู้อนุมัติ', 'ผู้รักษาเงิน', 'ผู้ผ่านบัญชี'].forEach((t, i) => txt(xs[i], 121, xs[i + 1], 128, t, 'h sm', 'center'));
+  txt(0, 115, 32, 121, 'วันที่ ....../....../......', 'xs', 'center');
+  txt(32, 107, 64, 121, cal.preparer, '', 'center');
+  return `<div class="pg">${out.join('')}</div>`;
+}
+const PRINT_CSS = `@page{size:A5 landscape;margin:0}
+html,body{margin:0;padding:0;background:#fff}
+.pg{position:relative;width:210mm;height:148mm;overflow:hidden;page-break-after:always;break-after:page}
+.pg:last-child{page-break-after:auto;break-after:auto}
+.b{position:absolute;box-sizing:border-box;border:0 solid #000}
+.t{position:absolute;box-sizing:border-box;display:flex;align-items:center;white-space:nowrap;padding:0 1.2mm;color:#000;
+   font-family:'Browallia New','BrowalliaUPC','Angsana New','TH Sarabun New',Tahoma,sans-serif;font-size:calc(14pt * var(--f));line-height:1}
+.t.h{font-weight:bold}.t.big{font-size:calc(17pt * var(--f))}.t.sm{font-size:calc(12pt * var(--f))}.t.mark{font-size:calc(15pt * var(--f));font-weight:bold;padding:0}
+.t.xs{font-size:calc(11pt * var(--f))}
+.t.clip{overflow:hidden;text-overflow:ellipsis}
+.t.wrap{white-space:normal;text-align:center;line-height:1.2}
+.t.co{font-size:calc(12pt * var(--f))}
+.t.baht{font-family:'JS Wansika','Browallia New',Tahoma,sans-serif;font-size:calc(16pt * var(--f))}`;
+function printVouchers(list, mode){
+  let f = document.getElementById('vPrintFrame');
+  if(!f){ f = document.createElement('iframe'); f.id = 'vPrintFrame'; f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f); }
+  const d = f.contentDocument;
+  d.open();
+  d.write(`<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>ใบสำคัญจ่าย</title><style>${PRINT_CSS} :root{--f:${getCal().font / 100}}</style></head><body>${list.map(v => mode === 'new' ? voucherPageNew(v) : voucherPage(v, mode)).join('')}</body></html>`);
+  d.close();
+  setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); }, 300);
+}
+// ===================== /ใบสำคัญจ่าย =====================
+
+// ===== นำเข้า PLAYLST2.CSV (ใบรับวางบิลซื้อ) =====
+let impNew = [];
+const toNum = v => Number(String(v ?? '').replace(/,/g, '')) || 0;
+const cents = v => Math.round(toNum(v) * 100);
+const refKey = v => String(v ?? '').replace(/\s+/g, ' ').trim().toUpperCase();
+const sheetRefKey = r => refKey(refFmt(r['เลขที่อ้างอิง'])) + '|' + cents(r['ยอดเงิน']);
+
+function csvParse(t){
+  const out = []; let row = [], f = '', q = false;
+  for(let i = 0; i < t.length; i++){
+    const c = t[i];
+    if(q){ if(c === '"'){ if(t[i+1] === '"'){ f += '"'; i++; } else q = false; } else f += c; }
+    else if(c === '"') q = true;
+    else if(c === ','){ row.push(f); f = ''; }
+    else if(c === '\n'){ row.push(f.replace(/\r$/, '')); out.push(row); row = []; f = ''; }
+    else f += c;
+  }
+  if(f !== '' || row.length){ row.push(f.replace(/\r$/, '')); out.push(row); }
+  return out;
+}
+// ไฟล์ Autoflight เป็นรหัส windows-874 (ภาษาไทย)
+function decodeCsv(buf){
+  for(const enc of ['windows-874', 'utf-8']){
+    const t = new TextDecoder(enc).decode(buf).replace(/^\uFEFF/, '');
+    if(t.indexOf('subhdlevel') >= 0) return t;
+  }
+  return null;
+}
+function parsePlaylst(text){
+  const all = csvParse(text), h = all[0].map(s => s.trim());
+  const ix = n => h.indexOf(n);
+  const miss = ['status','appdate','recedate','layno','name','amt','subhdlevel','subheadmsg'].filter(n => ix(n) < 0);
+  if(miss.length) throw new Error('ไม่ใช่ไฟล์ PLAYLST2 (ไม่พบคอลัมน์ ' + miss.join(', ') + ')');
+  const bills = []; let cur = null, period = '', fileTotal = null;
+  for(let i = 1; i < all.length; i++){
+    const r = all[i], lvl = Number(r[ix('subhdlevel')]), name = (r[ix('name')] || '').trim();
+    const msg = r[ix('subheadmsg')] || '', amt = toNum(r[ix('amt')]);
+    if(lvl === 1 && name){                       // หัวใบวางบิล = 1 แถวในชีต
+      cur = { status: (r[ix('status')] || '').trim(), code: ix('code') >= 0 ? String(r[ix('code')] || '').trim() : '', vendorRaw: name, ref: String(r[ix('layno')] || '').trim(),
+              doc: r[ix('recedate')], due: r[ix('appdate')], amount: amt, wht: 0 };
+      bills.push(cur);
+    }else if(lvl === 1 && !name && amt > 0){ fileTotal = amt; cur = null; }   // ยอดรวมท้ายรายงาน
+    else if(lvl === 0 && msg){
+      if(msg.indexOf('ตั้งแต่วันที่') >= 0) period = msg.trim();
+      const m = msg.match(/หัก\s*ณ\s*ที่จ่าย.*?=\s*([\d,]+(?:\.\d+)?)/);
+      if(m && cur) cur.wht += toNum(m[1]);
+    }
+  }
+  return { bills, period, fileTotal };
+}
+// รายงานตัดชื่อกลางคำ เช่น "(สำนักงานให" -> เติมเป็น (สำนักงานใหญ่)
+const fixTrunc = n => n.replace(/\(([^)]*)$/, (m, p) => (p && 'สำนักงานใหญ่'.indexOf(p) === 0) ? '(สำนักงานใหญ่)' : m).trim();
+const vendorKey = n => String(n).toLowerCase().replace(/\([^)]*\)?/g, '')
+  .replace(/ห้างหุ้นส่วนจำกัด|บริษัท|หจก\.?|จำกัด|มหาชน/g, '').replace(/[^a-z0-9ก-๙]/g, '');
+
+function buildImport(text){
+  const p = parsePlaylst(text);
+  const seen = new Set(), vend = new Map();
+  rows.forEach(r => {
+    if(!r['ชื่อผู้จำหน่าย']) return;
+    seen.add(sheetRefKey(r));
+    const k = vendorKey(r['ชื่อผู้จำหน่าย']);
+    if(k && !vend.has(k)) vend.set(k, { name: r['ชื่อผู้จำหน่าย'], code: r['รหัสผู้จำหน่าย'] || '' });
+  });
+  vendorList.forEach(v => { const k = vendorKey(v.name); if(k && !vend.has(k)) vend.set(k, { name: v.name, code: v.code || '' }); });
+  const vkeys = [...vend.keys()];
+  let sum = 0; const items = [];
+  p.bills.forEach(b => {
+    sum += b.amount;
+    const key = refKey(b.ref) + '|' + cents(b.amount), dup = seen.has(key); seen.add(key);
+    let name = fixTrunc(b.vendorRaw), code = b.code || '', matched = false;   // รหัสผู้จำหน่ายเอาจากไฟล์ Autoflight ได้เลย
+    const nk = vendorKey(name);
+    let hit = vend.get(nk);
+    if(!hit && nk){ const k = vkeys.find(k => Math.min(k.length, nk.length) >= 6 && (k.startsWith(nk) || nk.startsWith(k))); hit = k && vend.get(k); }
+    if(nk && hit){ name = hit.name; code = code || hit.code; matched = true; }
+    items.push({ dup, matched, name, code, ref: b.ref, amount: b.amount, status: b.status,
+                 wht: Math.round(b.wht * 100) / 100, doc: toYMD(b.doc), due: toYMD(b.due) });
+  });
+  return { items, period: p.period, fileTotal: p.fileTotal, sum: Math.round(sum * 100) / 100 };
+}
+// คีย์ = หัวคอลัมน์จริงของชีต (ใส่ทั้งชื่อ export และชื่อใหม่ เซิร์ฟเวอร์จะเลือกเฉพาะที่มีในชีต)
+function toPayload(it){
+  const o = {
+    'สถานะ': it.status || '1', 'วันนัดจ่าย': it.due, 'วันที่': it.doc, 'วันที่เอกสาร': it.doc,
+    'ใบรับวางบิล': it.ref, 'เลขที่อ้างอิง': it.ref, 'รหัสผู้จำหน่าย': it.code,
+    'ชื่อผู้จำหน่าย': it.name, 'ยอดเงิน': it.amount
+  };
+  if(it.wht > 0){ o['หักณที่จ่าย'] = it.wht; o['ยอดจ่ายสุทธิ'] = Math.round((it.amount - it.wht) * 100) / 100; }
+  return o;
+}
+function impTable(list){
+  return '<table class="impT"><thead><tr><th>วันที่เอกสาร</th><th>วันนัดจ่าย</th><th>ผู้จำหน่าย</th><th>รหัส</th><th>เลขที่อ้างอิง</th><th class="num">ยอดเงิน</th><th class="num">หัก ณ ที่จ่าย</th></tr></thead><tbody>' +
+    list.map(x => `<tr><td>${esc(fmtDate(x.doc))}</td><td>${esc(fmtDate(x.due))}</td><td>${esc(x.name)}${x.matched ? ' <span class="impOk">✓</span>' : ' <span class="impWarn" title="ยังไม่มีผู้จำหน่ายนี้ในระบบ">ใหม่</span>'}</td><td>${esc(x.code)}</td><td>${esc(x.ref)}</td><td class="num">${money(x.amount)}</td><td class="num">${x.wht ? money(x.wht) : ''}</td></tr>`).join('') +
+    '</tbody></table>';
+}
+
+$('#btnImport').onclick = () => {
+  if(!LOADED){ toast('กด "ดึงข้อมูลล่าสุด" ก่อน เพื่อใช้ตรวจรายการซ้ำ', true); return; }
+  $('#importFile').value = ''; $('#importFile').click();
+};
+$('#importFile').onchange = async e => {
+  const f = e.target.files[0]; if(!f) return;
+  try{
+    const text = decodeCsv(await f.arrayBuffer());
+    if(!text) throw new Error('ไม่ใช่ไฟล์ PLAYLST2 (ไม่พบคอลัมน์ subhdlevel)');
+    const r = buildImport(text);
+    impNew = r.items.filter(x => !x.dup);
+    const dups = r.items.filter(x => x.dup);
+    const ok = r.fileTotal == null || Math.abs(r.fileTotal - r.sum) < 0.005;
+    $('#impSummary').innerHTML = `${esc(r.period)}<br>ใหม่ <b>${impNew.length}</b> รายการ · ซ้ำกับที่มีในระบบ (ข้าม) <b>${dups.length}</b> รายการ<br>` +
+      `<span class="${ok ? 'impOk' : 'impBad'}">ยอดรวมในไฟล์ ${r.fileTotal == null ? '-' : money(r.fileTotal)} / รวมที่อ่านได้ ${money(r.sum)} ${ok ? '✓ ตรงกัน' : '✗ ไม่ตรง ตรวจไฟล์ก่อนนำเข้า'}</span>`;
+    $('#impBody').innerHTML = (impNew.length ? '<b>จะเพิ่ม</b>' + impTable(impNew) : '') +
+      (dups.length ? '<b class="impWarn">ข้าม (มีแล้ว)</b>' + impTable(dups) : '');
+    $('#impGo').style.display = impNew.length ? '' : 'none';
+    $('#impGo').textContent = `นำเข้า ${impNew.length} รายการ`;
+    $('#impOverlay').classList.add('open');
+  }catch(err){ toast(err.message, true); }
+};
+$('#impCancel').onclick = () => $('#impOverlay').classList.remove('open');
+$('#impGo').onclick = async () => {
+  const list = impNew; if(!list.length) return;
+  const btn = $('#impGo'); btn.disabled = true; btn.textContent = 'กำลังนำเข้า...';
+  try{
+    // ส่งแล้วดึงข้อมูลซ้ำมาตรวจ (เซิร์ฟเวอร์กันรายการซ้ำอีกชั้น กดซ้ำได้ไม่เบิ้ล)
+    const res = await postApi({ action: 'import', rows: list.map(toPayload) });
+    if(!res || res.success === false){ toast('นำเข้าไม่สำเร็จ: ' + ((res && res.errors || [])[0] || ''), true); return; }
+    $('#impOverlay').classList.remove('open');
+    try{
+      rows = await fetchRows(); await loadVendors(); render(); renderVendors();
+      const have = new Set(rows.map(sheetRefKey));
+      const n = list.filter(x => have.has(refKey(x.ref) + '|' + cents(x.amount))).length;
+      toast(n === list.length ? `นำเข้าสำเร็จ ${n} รายการ` : `นำเข้าได้ ${n}/${list.length} รายการ — กด "ดึงข้อมูลล่าสุด" แล้วตรวจอีกครั้ง`, n !== list.length);
+    }catch(e){ toast('ส่งแล้ว กด "ดึงข้อมูลล่าสุด" เพื่อตรวจสอบ'); }
+  }catch(err){ toast('นำเข้าไม่สำเร็จ (เชื่อมต่อไม่ได้) ลองใหม่อีกครั้ง', true); }
+  finally{ btn.disabled = false; btn.textContent = `นำเข้า ${list.length} รายการ`; }
+};
+// ===== /นำเข้า =====
+
+render();
+startApp();
+</script>
+</body>
+</html>

@@ -445,14 +445,14 @@
       <button type="button" data-view="audit">ประวัติ</button>
       <button type="button" data-view="settings">ตั้งค่า</button>
     </nav>
-    <div class="user"><button type="button" class="btn xs" id="btn-easy">โหมดง่าย</button> <span id="user"></span> <button type="button" class="btn xs" id="btn-logout">ออกจากระบบ</button></div>
+    <div class="user"><button type="button" class="btn xs" onclick="location.href='bills.html'" title="ไปหน้าระบบจ่ายเช็คและใบสำคัญจ่าย (ไม่ต้องล็อกอินใหม่)">🧾 จ่ายเช็ค / ใบสำคัญจ่าย</button> <button type="button" class="btn xs" id="btn-easy">โหมดง่าย</button> <span id="user"></span> <button type="button" class="btn xs" id="btn-logout">ออกจากระบบ</button></div>
   </header>
 
   <!-- ===== โหมดง่าย ===== -->
   <div id="easy">
     <div class="easy-top no-print"><span class="e-topl"><b id="easy-brand">ระบบเงินสดย่อย</b>
       <button type="button" class="e-tab sel" data-e="home" id="e-tab-home">🏠 หน้าแรก</button><button type="button" class="e-tab" data-e="dash" id="e-tab-dash">📊 ภาพรวม</button><button type="button" class="e-tab" data-e="reports" id="e-tab-reports">🖨 รายงาน</button><span id="stale-badge" class="e-stale hidden">⏳ กำลังอัปเดต...</span></span>
-      <span><button type="button" class="ebtn-link" id="easy-full">โหมดเต็ม (ผู้ดูแลระบบ)</button><button type="button" class="ebtn-link" id="easy-logout">ออกจากระบบ</button></span></div>
+      <span><button type="button" class="ebtn-link" onclick="location.href='bills.html'">🧾 จ่ายเช็ค / ใบสำคัญจ่าย</button><button type="button" class="ebtn-link" id="easy-full">โหมดเต็ม (ผู้ดูแลระบบ)</button><button type="button" class="ebtn-link" id="easy-logout">ออกจากระบบ</button></span></div>
     <div id="easy-body"><div class="e-muted">กำลังโหลด...</div></div>
   </div>
 

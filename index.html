@@ -418,6 +418,20 @@
     body.printing-voucher #print-voucher { display: block !important; }
     body.printing-voucher { background: #fff !important; }
   }
+  /* แถบบนโหมดง่าย — แถวเดียว ไม่ตัดบรรทัด */
+  .easy-top { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 18px; }
+  .easy-top .et-brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .easy-top .et-brand b { white-space: nowrap; font-size: 16px; }
+  .easy-top .et-brand small { font-size: 12px; color: #7d8f85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .easy-top .et-tabs { display: flex; align-items: center; gap: 4px; background: rgba(255,255,255,.45); padding: 3px; border-radius: 18px; }
+  .easy-top .e-tab { margin: 0; white-space: nowrap; font-size: 14px; padding: 5px 16px; }
+  .easy-top .e-stale { white-space: nowrap; }
+  .easy-top .et-right { display: flex; justify-content: flex-end; gap: 6px; }
+  .et-btn { font: inherit; font-size: 13px; white-space: nowrap; border: 1px solid rgba(91,122,107,.25); background: rgba(255,255,255,.55); color: #4f6b5e; padding: 4px 12px; border-radius: 14px; cursor: pointer; }
+  .et-btn:hover { background: #fff; }
+  .et-btn.et-go { background: #6d4bb8; border-color: #6d4bb8; color: #fff; font-weight: bold; }
+  .et-btn.et-go:hover { background: #5a3a9e; }
+  @media (max-width: 860px) { .easy-top { grid-template-columns: 1fr; justify-items: center; } .easy-top .et-brand small { display: none; } }
 </style>
 
 </head>
@@ -450,9 +464,11 @@
 
   <!-- ===== โหมดง่าย ===== -->
   <div id="easy">
-    <div class="easy-top no-print"><span class="e-topl"><b id="easy-brand">ระบบเงินสดย่อย</b>
-      <button type="button" class="e-tab sel" data-e="home" id="e-tab-home">🏠 หน้าแรก</button><button type="button" class="e-tab" data-e="dash" id="e-tab-dash">📊 ภาพรวม</button><button type="button" class="e-tab" data-e="reports" id="e-tab-reports">🖨 รายงาน</button><span id="stale-badge" class="e-stale hidden">⏳ กำลังอัปเดต...</span></span>
-      <span><button type="button" class="ebtn-link" onclick="location.href='bills.html'">🧾 จ่ายเช็ค / ใบสำคัญจ่าย</button><button type="button" class="ebtn-link" id="easy-full">โหมดเต็ม (ผู้ดูแลระบบ)</button><button type="button" class="ebtn-link" id="easy-logout">ออกจากระบบ</button></span></div>
+    <div class="easy-top no-print">
+      <div class="et-brand"><b>เงินสดย่อย</b><small id="easy-brand">ระบบเงินสดย่อย</small></div>
+      <nav class="et-tabs"><button type="button" class="e-tab sel" data-e="home" id="e-tab-home">🏠 หน้าแรก</button><button type="button" class="e-tab" data-e="dash" id="e-tab-dash">📊 ภาพรวม</button><button type="button" class="e-tab" data-e="reports" id="e-tab-reports">🖨 รายงาน</button><span id="stale-badge" class="e-stale hidden">⏳ กำลังอัปเดต...</span></nav>
+      <div class="et-right"><button type="button" class="et-btn et-go" onclick="location.href='bills.html'" title="ไประบบจ่ายเช็คและใบสำคัญจ่าย">🧾 จ่ายเช็ค</button><button type="button" class="et-btn" id="easy-full" title="โหมดเต็ม (ผู้ดูแลระบบ)">⚙ โหมดเต็ม</button><button type="button" class="et-btn" id="easy-logout" title="ออกจากระบบ">⏻ ออก</button></div>
+    </div>
     <div id="easy-body"><div class="e-muted">กำลังโหลด...</div></div>
   </div>
 

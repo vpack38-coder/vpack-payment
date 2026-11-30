@@ -83,6 +83,9 @@
   tbody tr{ border-left:3px solid transparent; }
   tbody tr.r-wait{ border-left-color:var(--amber); }
   tbody tr.r-paid{ border-left-color:var(--green); }
+  tbody tr.r-pickup{ border-left-color:#2f6fd0; }
+  .btn-pick{ background:#fff !important; color:#2f5fd0 !important; border:1px solid #9db8ef !important; margin-right:4px; }
+  .btn-pick:hover{ background:#2f6fd0 !important; color:#fff !important; }
   tbody tr:hover{ background:#faf8ff; }
   td.num{ text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
 
@@ -1005,6 +1008,7 @@ function render(){
     const tr = document.createElement('tr');
     tr.className = 'r-' + (od ? 'overdue' : st);
     const waitPick = isPaid && !toYMD(r['วันที่รับ']);
+    if(waitPick && !od) tr.className = 'r-pickup';
     const pickDays = waitPick && toYMD(r['วันนัดจ่าย']) ? Math.floor((new Date(today) - new Date(toYMD(r['วันนัดจ่าย']))) / 864e5) : 0;
     const badge = od ? '<span class="badge overdue">เลยกำหนด</span>'
       : waitPick ? `<span class="badge pickup" title="บันทึกจ่ายแล้ว แต่ยังไม่มีวันที่รับ">รอมารับเช็ค${pickDays > 0 ? ' ' + pickDays + ' วัน' : ''}</span>`
@@ -1027,9 +1031,9 @@ function render(){
     if(isPaid && !toYMD(r['วันที่รับ'])){
       // เช็ครอมารับ -> ปุ่มยืนยันว่ามารับแล้ว (ใส่วันที่รับ = วันนี้ แล้วกรอกชื่อผู้รับ)
       const ok = document.createElement('button');
-      ok.className = 'btn-row-action'; ok.style.cssText = 'background:#e3f6ea;color:#16794a;margin-right:4px';
-      ok.textContent = '✅ มารับเช็คแล้ว';
-      ok.title = 'เจ้าหนี้มารับเช็คแล้ว — ใส่วันที่รับและผู้รับ';
+      ok.className = 'btn-row-action btn-pick';
+      ok.textContent = 'บันทึกมารับเช็ค';
+      ok.title = 'กดเมื่อเจ้าหนี้มารับเช็ค — ใส่วันที่รับและชื่อผู้รับ';
       ok.onclick = () => confirmPickup(r);
       tr.lastElementChild.appendChild(ok);
     }
@@ -1399,7 +1403,7 @@ $('#btnSave').onclick = async () => {
 
 function confirmPickup(r){
   openModal([r]);
-  $('#mTitle').textContent = 'ยืนยันมารับเช็ค';
+  $('#mTitle').textContent = 'บันทึกมารับเช็ค';
   $('#mDate').value = todayBE();
   setTimeout(() => $('#mReceiver').focus(), 60);
 }

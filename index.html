@@ -441,7 +441,7 @@
     <form id="login-form" class="login-box" autocomplete="off">
       <div class="login-icon">฿</div>
       <h2>ระบบเงินสดย่อย</h2>
-      <div class="fg"><label>ผู้ใช้</label><select id="login-user"></select></div>
+      <div class="fg"><label>ผู้ใช้</label><select id="login-user"></select></div><input type="text" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
       <div class="fg"><label>รหัสผ่าน</label><input type="password" id="login-pw" autocomplete="current-password" required></div>
       <div id="login-msg" class="alert err hidden"></div>
       <button type="submit" class="btn pri" style="width:100%;margin-top:6px">เข้าสู่ระบบ</button>
@@ -1185,7 +1185,8 @@
     return SB;
   }
   var TABLES = { Settings: ['pc_settings', 'Key'], Rounds: ['pc_rounds', 'RoundId'], Transactions: ['pc_txns', 'TxnId'], Topups: ['pc_topups', 'TopupId'],
-    CashCounts: ['pc_counts', 'CountId'], Reports: ['pc_reports', 'ReportId'], AuditLog: ['pc_audit', 'Id'], Staff: ['pc_staff', 'StaffId'] };
+    CashCounts: ['pc_counts', 'CountId'], Reports: ['pc_reports', 'ReportId'], AuditLog: ['pc_audit', 'Id'], Staff: ['pc_staff', 'StaffId'],
+    BillPayments: ['bp_bills', 'Id'], Vendors: ['bp_vendors', 'Id'], GeneralVouchers: ['bp_vouchers', 'Id'] };
   var CORE_TABLES = ['Settings', 'Rounds', 'Transactions', 'Topups', 'CashCounts', 'Reports'];
   var dataAt = 0, dataUser = '';
   function isAuthErr(e) { var m = String(e && (e.message || e.code) || ''); return /JWT|jwt|401|not authenticated|เข้าสู่ระบบ|PGRST301/.test(m); }
@@ -2452,8 +2453,9 @@
       var X = window.XLSX, wb = X.utils.book_new();
       var names = Object.keys(TABLES);
       var all = await Promise.all(names.map(fetchAll));
-      names.forEach(function (n, i) { X.utils.book_append_sheet(wb, X.utils.json_to_sheet(all[i].length ? all[i] : [{}]), n); });
-      X.writeFile(wb, 'สำรองข้อมูลเงินสดย่อย_' + thDate(S.today).replace(/\//g, '-') + '.xlsx');
+      var flat = function (rows) { return rows.map(function (r) { var o = {}; Object.keys(r).forEach(function (k) { o[k] = r[k] && typeof r[k] === 'object' ? JSON.stringify(r[k]) : r[k]; }); return o; }); };
+      names.forEach(function (n, i) { X.utils.book_append_sheet(wb, X.utils.json_to_sheet(all[i].length ? flat(all[i]) : [{}]), n); });
+      X.writeFile(wb, 'สำรองข้อมูลเงินสดย่อยและจ่ายเช็ค_' + thDate(S.today).replace(/\//g, '-') + '.xlsx');
       toast('ดาวน์โหลดไฟล์สำรองข้อมูลแล้ว');
     } catch (e) { toast(niceErr(e), 'err'); } finally { btn.disabled = false; btn.textContent = old; }
   }

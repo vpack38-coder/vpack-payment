@@ -317,6 +317,7 @@
         <div class="row">
           <label>แสดง:</label>
           <select id="filterStatus">
+            <option value="open">ยังไม่ได้รับเช็ค (รอจ่าย + รอมารับ)</option>
             <option value="wait">รอจ่ายเท่านั้น</option>
             <option value="all">ทั้งหมด</option>
             <option value="paid">จ่ายแล้วเท่านั้น</option>
@@ -742,6 +743,7 @@
     <div style="font-size:12px;color:var(--ink-soft);font-weight:700">V-Pack Printing &amp; Packaging Co., Ltd.</div>
     <h3 style="margin:4px 0 16px">ระบบจ่ายเช็คและใบสำคัญจ่าย</h3>
     <div class="field" style="text-align:left"><label>ผู้ใช้</label><select id="loginUser"></select></div>
+    <input type="text" name="username" autocomplete="username" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
     <div class="field" style="text-align:left"><label>รหัสผ่าน</label><input type="password" id="loginPass" autocomplete="current-password"></div>
     <div class="hint" style="margin:0 0 8px;text-align:left">ใช้บัญชีเดียวกับระบบเงินสดย่อย · ล็อกอินที่ไหนก็ได้ อีกหน้าจะเข้าให้เอง</div>
     <div id="loginMsg" style="color:var(--red);font-size:13px;min-height:18px;margin-bottom:6px"></div>
@@ -967,6 +969,7 @@ function render(){
   const lfFrom = toYMD($('#lfFrom').value), lfTo = toYMD($('#lfTo').value);
   let list = rows.filter(r => {
     if(statusF === 'pickup'){ if(!(stateOf(r) === 'paid' && !toYMD(r['วันที่รับ']))) return false; }
+    else if(statusF === 'open'){ if(!(stateOf(r) === 'wait' || (stateOf(r) === 'paid' && !toYMD(r['วันที่รับ'])))) return false; }
     else if(statusF !== 'all' && stateOf(r) !== statusF) return false;
     if(vendorF){
       const hay = ((r['ชื่อผู้จำหน่าย']||'') + (r['รหัสผู้จำหน่าย']||'')).toLowerCase();
@@ -1021,6 +1024,15 @@ function render(){
     btn.className = 'btn-row-action';
     btn.textContent = isPaid ? 'แก้ไข' : 'บันทึกจ่าย';
     btn.onclick = () => openModal([r]);
+    if(isPaid && !toYMD(r['วันที่รับ'])){
+      // เช็ครอมารับ -> ปุ่มยืนยันว่ามารับแล้ว (ใส่วันที่รับ = วันนี้ แล้วกรอกชื่อผู้รับ)
+      const ok = document.createElement('button');
+      ok.className = 'btn-row-action'; ok.style.cssText = 'background:#e3f6ea;color:#16794a;margin-right:4px';
+      ok.textContent = '✅ มารับเช็คแล้ว';
+      ok.title = 'เจ้าหนี้มารับเช็คแล้ว — ใส่วันที่รับและผู้รับ';
+      ok.onclick = () => confirmPickup(r);
+      tr.lastElementChild.appendChild(ok);
+    }
     if(st !== 'settled') tr.lastElementChild.appendChild(btn);
     tbody.appendChild(tr);
   });
@@ -1066,7 +1078,8 @@ $('#btnPaySel').onclick = () => {
   const list = rows.filter(r => selected.has(r.rowId));
   if(list.length) openModal(list);
 };
-$('#filterStatus').onchange = render;
+try{ const fs = localStorage.getItem('bp_fstatus'); if(fs && [...$('#filterStatus').options].some(o => o.value === fs)) $('#filterStatus').value = fs; }catch(e){}
+$('#filterStatus').onchange = () => { try{ localStorage.setItem('bp_fstatus', $('#filterStatus').value); }catch(e){} render(); };
 $('#filterVendor').oninput = render;
 $('#lfField').onchange = render;
 ['#lfFrom', '#lfTo'].forEach(id => $(id).addEventListener('input', render));
@@ -1096,7 +1109,7 @@ function printCurrent(){
       (method !== 'all' ? ` · วิธีจ่าย: ${method}` : '') + (q ? ` · ค้นหา: ${q}` : '');
   }else{
     $('#printTitle').textContent = 'รายงานใบรับวางบิล / การจ่ายเช็ค';
-    const statusLabel = {wait:'รอจ่ายเท่านั้น', all:'ทั้งหมด', paid:'จ่ายแล้วเท่านั้น', pickup:'จ่ายแล้ว รอมารับเช็ค', settled:'ชำระแล้วในระบบบัญชี'}[$('#filterStatus').value];
+    const statusLabel = {wait:'รอจ่ายเท่านั้น', all:'ทั้งหมด', paid:'จ่ายแล้วเท่านั้น', pickup:'จ่ายแล้ว รอมารับเช็ค', open:'ยังไม่ได้รับเช็ค', settled:'ชำระแล้วในระบบบัญชี'}[$('#filterStatus').value];
     const vendorLabel = $('#filterVendor').value.trim();
     $('#printMeta').textContent = `พิมพ์เมื่อ ${now} · ตัวกรอง: ${statusLabel}` + (vendorLabel ? ` · ค้นหา: ${vendorLabel}` : '');
   }
@@ -1229,10 +1242,17 @@ $('#rCsv').onclick = () => {
 
 // ---------- หน้าบันทึกจ่าย ----------
 // ยอดที่ควรจ่ายจริง (ใช้เติมจำนวนเงินในเช็คให้อัตโนมัติ และเตือนถ้ากรอกไม่ตรง)
+// บิลอื่นที่จ่ายด้วยเช็คใบเดียวกับบิลที่เปิดแก้อยู่ (บันทึกจ่ายแล้ว)
+function chequeMates(r){
+  const no = String(r['เลขที่เช็ค'] || '').trim();
+  if(stateOf(r) !== 'paid' || !no) return [];
+  return rows.filter(x => x.rowId !== r.rowId && stateOf(x) === 'paid' && String(x['เลขที่เช็ค'] || '').trim() === no);
+}
 function expectedNet(){
   if(openRows.length === 1){
     const amt = Number(openRows[0]['ยอดเงิน']) || 0;
-    return round2(amt - ($('#mWht').checked ? toNum($('#mWhtAmt').value) : 0));
+    const mates = chequeMates(openRows[0]).reduce((t, x) => t + netOf(x), 0);   // เช็คใบเดียวจ่ายหลายบิล = ยอดรวมทั้งใบ
+    return round2(amt - ($('#mWht').checked ? toNum($('#mWhtAmt').value) : 0) + mates);
   }
   return round2(openRows.reduce((s, r) => s + netOf(r), 0));
 }
@@ -1241,7 +1261,8 @@ function refreshChkAmt(){ if(chkAmtAuto) $('#mCheckAmt').value = money(expectedN
 function updateSum(){
   if(!openRows.length) return;
   const one = openRows.length === 1;
-  const amt = round2(openRows.reduce((s, r) => s + (Number(r['ยอดเงิน']) || 0), 0));
+  const mates = one ? chequeMates(openRows[0]) : [];
+  const amt = round2(openRows.concat(mates).reduce((s, r) => s + (Number(r['ยอดเงิน']) || 0), 0));
   const net = expectedNet(), wht = round2(amt - net);
   const dues = [...new Set(openRows.map(r => fmtDate(r['วันนัดจ่าย'])).filter(Boolean))];
   const today = ymd(new Date());
@@ -1249,6 +1270,7 @@ function updateSum(){
   const chk = toNum($('#mCheckAmt').value);
   let h = `ยอดเงิน ${money(amt)}` + (wht ? ` − หัก ณ ที่จ่าย ${money(wht)}` : '') +
           ` → <b class="big">ยอดจ่ายสุทธิ ${money(net)} บาท</b>`;
+  if(mates.length) h += `<br>เช็คใบนี้จ่ายรวม ${mates.length + 1} บิล (ยอดข้างบนเป็นยอดทั้งใบ)`;
   h += `<br>วันนัดจ่าย <b>${esc(dues.join(', ') || '-')}</b>` + (late ? ` · <b>เลยกำหนดแล้ว${one ? '' : ' ' + late + ' รายการ'}</b>` : '');
   if($('#mMethod').value === 'เช็ค' && $('#mCheckAmt').value.trim() !== '' && Math.abs(chk - net) >= 0.005)
     h += `<br>⚠ จำนวนเงินในเช็ค ${money(chk)} ไม่เท่ากับยอดจ่ายสุทธิ (ต่าง ${money(Math.abs(chk - net))})`;
@@ -1326,6 +1348,10 @@ $('#btnSave').onclick = async () => {
   if(one && $('#mWht').checked && !(wht1 > 0)){ toast('กรอกยอดหัก ณ ที่จ่าย หรือเอาเครื่องหมายถูกออก', true); $('#mWhtAmt').focus(); return; }
 
   const chkNo = isChk ? $('#mCheckNo').value.trim() : '';
+  // แก้บิลที่บันทึกจ่ายแล้วโดยไม่เปลี่ยนเลขเช็ค (เช่น ใส่วันที่มารับ) -> บิลอื่นที่จ่ายด้วยเช็คใบเดียวกัน
+  const r0 = openRows[0];
+  const sameChk = one && !!chkNo && stateOf(r0) === 'paid' && String(r0['เลขที่เช็ค'] || '').trim() === chkNo;
+  const siblings = sameChk ? rows.filter(x => x.rowId !== r0.rowId && stateOf(x) === 'paid' && String(x['เลขที่เช็ค'] || '').trim() === chkNo) : [];
   const chkAmt = isChk && $('#mCheckAmt').value.trim() !== '' ? round2(toNum($('#mCheckAmt').value)) : '';
   const exp = expectedNet();
   if(isChk){
@@ -1333,7 +1359,7 @@ $('#btnSave').onclick = async () => {
     if(!chkYMD && !confirm('ยังไม่ได้กรอกวันที่ในเช็ค — บันทึกต่อเลยไหม?')) return;
     if(chkAmt !== '' && Math.abs(chkAmt - exp) >= 0.005 &&
        !confirm(`จำนวนเงินในเช็ค ${money(chkAmt)} ไม่เท่ากับยอดจ่ายสุทธิ ${money(exp)} บาท\nบันทึกต่อไหม?`)) return;
-    if(chkNo){
+    if(chkNo && !sameChk){
       const ids = new Set(openRows.map(x => x.rowId));
       const other = rows.filter(x => !ids.has(x.rowId) && String(x['เลขที่เช็ค'] || '').trim() === chkNo);
       if(other.length && !confirm(`เลขที่เช็ค ${chkNo} ถูกบันทึกไว้แล้วกับ ${[...new Set(other.map(x => x['ชื่อผู้จำหน่าย']))].join(', ')} (${other.length} รายการ)\nใช้เลขเช็คซ้ำต่อไหม?`)) return;
@@ -1363,9 +1389,20 @@ $('#btnSave').onclick = async () => {
     if(one || note.trim()) o['หมายเหตุ'] = note;
     return o;
   });
+  const recvName = $('#mReceiver').value.trim();
+  if(siblings.length && (recvYMD !== (toYMD(r0['วันที่รับ']) || '') || recvName !== String(r0['ผู้รับ'] || '').trim()) &&
+     confirm(`เช็คเลขที่ ${chkNo} ใบนี้จ่ายรวม ${siblings.length + 1} บิล\n(${siblings.map(x => refFmt(x['เลขที่อ้างอิง'])).join(', ')})\n\nใส่วันที่รับ / ผู้รับ ให้บิลที่เหลือด้วยเลยไหม?`)){
+    siblings.forEach(x => items.push({ rowId: x.rowId, _check: checkOf(x), 'วันที่รับ': recvYMD, 'ผู้รับ': recvName }));
+  }
   await sendPay(items, 'บันทึก', 'paid');
 };
 
+function confirmPickup(r){
+  openModal([r]);
+  $('#mTitle').textContent = 'ยืนยันมารับเช็ค';
+  $('#mDate').value = todayBE();
+  setTimeout(() => $('#mReceiver').focus(), 60);
+}
 $('#btnDelBill').onclick = async () => {
   const r = openRows[0];
   const reason = prompt(`ลบใบวางบิล ${refFmt(r['เลขที่อ้างอิง'])} ของ ${r['ชื่อผู้จำหน่าย']} (${money(r['ยอดเงิน'])} บาท) ออกจากระบบ?\nใช้กรณีนำเข้าผิดเท่านั้น (เก็บสำเนาไว้ในประวัติ)\n\nเหตุผลที่ลบ:`);

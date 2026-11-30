@@ -519,13 +519,16 @@
     <div class="row">
       <button class="btn-primary btn-small" id="venNew">＋ เพิ่มเจ้าหนี้ / ผู้รับเงิน</button>
       <input type="text" id="venSearch" placeholder="ค้นหาชื่อ/รหัส/เลขผู้เสียภาษี" style="width:260px">
-      <select id="venSrc"><option value="">ทุกที่มา</option><option>จากใบวางบิล</option><option>เพิ่มเอง</option><option>ระบบเดิม</option></select>
+      <select id="venGrp"><option value="">ทุกกลุ่ม</option></select>
+      <select id="venSrc"><option value="">ทุกที่มา</option><option>Autoflight</option><option>จากใบวางบิล</option><option>เพิ่มเอง</option><option>ระบบเดิม</option></select>
+      <button class="btn-ghost btn-small admin-only" id="venImp" title="SUPPLIST.CSV (รายชื่อเจ้าหนี้ — มีเลขผู้เสียภาษี ที่อยู่เต็ม) หรือ SUPPGRP.CSV (แยกตามกลุ่ม) จาก Autoflight · นำเข้าทั้ง 2 ไฟล์ได้">📥 นำเข้าจาก Autoflight</button>
+      <input type="file" id="venImpFile" accept=".csv,.CSV" style="display:none">
       <span class="hint" style="margin:0">รายชื่อจากใบวางบิลเพิ่มให้อัตโนมัติตอนนำเข้า · ข้อมูลอื่น (เลขผู้เสียภาษี ที่อยู่) ค่อยมาเติมทีหลังได้</span>
     </div>
   </div>
   <div class="panel" style="padding:0;overflow:auto">
     <table id="venTbl">
-      <thead><tr><th>รหัส</th><th>ชื่อเจ้าหนี้ / ผู้รับเงิน</th><th>ชื่อในใบสำคัญจ่าย</th><th>รายการจ่ายประจำ</th><th>รหัสบัญชี</th><th>หัก ณ ที่จ่าย</th><th>เลขผู้เสียภาษี</th><th>โทร</th><th>ที่มา</th><th></th></tr></thead>
+      <thead><tr><th>รหัส</th><th>ชื่อเจ้าหนี้ / ผู้รับเงิน</th><th>กลุ่ม</th><th>ชื่อในใบสำคัญจ่าย</th><th>รายการจ่ายประจำ</th><th>รหัสบัญชี</th><th>หัก ณ ที่จ่าย</th><th>เลขผู้เสียภาษี</th><th>โทร</th><th>ที่มา</th><th></th></tr></thead>
       <tbody id="venBody"></tbody>
     </table>
     <div class="empty" id="venEmpty" style="display:none">ยังไม่มีรายชื่อ</div>
@@ -1887,15 +1890,17 @@ $('#gvPrintSel').onclick = () => {
 // ===================== เจ้าหนี้ / ผู้รับเงิน =====================
 let curVen = null;
 function renderVendors(){
-  const q = $('#venSearch').value.trim().toLowerCase(), src = $('#venSrc').value;
-  const list = vendorList.filter(v => (!src || v.source === src) &&
-    (!q || [v.code, v.name, v.payee, v.taxId, v.desc, v.phone].join(' ').toLowerCase().includes(q)))
+  const q = $('#venSearch').value.trim().toLowerCase(), src = $('#venSrc').value, grp = $('#venGrp').value;
+  const grps = [...new Set(vendorList.map(v => v.grp).filter(Boolean))].sort();
+  $('#venGrp').innerHTML = '<option value="">ทุกกลุ่ม</option>' + grps.map(g => `<option${g === grp ? ' selected' : ''}>${esc(g)}</option>`).join('');
+  const list = vendorList.filter(v => (!src || v.source === src) && (!grp || v.grp === grp) &&
+    (!q || [v.code, v.name, v.payee, v.taxId, v.desc, v.phone, v.address, v.email].join(' ').toLowerCase().includes(q)))
     .sort((a, b) => String(a.name).localeCompare(String(b.name), 'th'));
   const body = $('#venBody'); body.innerHTML = '';
   $('#venEmpty').style.display = list.length ? 'none' : 'block';
   list.forEach(v => {
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td class="nw">${esc(v.code)}</td><td>${esc(v.name)}</td><td>${v.payee && v.payee !== v.name ? esc(v.payee) : '<span style="color:var(--ink-soft)">-</span>'}</td>
+    tr.innerHTML = `<td class="nw">${esc(v.code)}</td><td>${esc(v.name)}</td><td style="font-size:12px;color:var(--ink-soft)">${esc(String(v.grp || '').replace(/^\d+\s*/, ''))}</td><td>${v.payee && v.payee !== v.name ? esc(v.payee) : '<span style="color:var(--ink-soft)">-</span>'}</td>
       <td>${v.desc ? esc(v.desc) : '<span style="color:var(--ink-soft)">-</span>'}</td><td class="nw">${esc(v.acct)}</td><td class="nw">${esc(v.whtLabel)}</td>
       <td class="nw">${esc(v.taxId)}</td><td class="nw">${esc(v.phone)}</td><td class="nw"><span class="tag">${esc(v.source)}</span></td><td class="nw"></td>`;
     const b = document.createElement('button'); b.className = 'btn-row-action'; b.textContent = 'แก้ไข'; b.onclick = () => venOpen(v);
@@ -1905,6 +1910,68 @@ function renderVendors(){
 }
 $('#venSearch').addEventListener('input', renderVendors);
 $('#venSrc').onchange = renderVendors;
+$('#venGrp').onchange = renderVendors;
+// นำเข้ารายชื่อผู้จำหน่ายจาก Autoflight: รายงานชื่อผู้จำหน่ายแยกตามกลุ่ม (SUPPGRP.CSV)
+function parseSuppgrp(text){
+  const all = csvParse(text), h = all[0].map(x => x.trim()), ix = n => h.indexOf(n);
+  const miss = ['coorcode', 'coorname', 'subheadmsg'].filter(n => ix(n) < 0);
+  if(miss.length) throw new Error('ไม่ใช่ไฟล์รายชื่อผู้จำหน่าย SUPPGRP (ไม่พบคอลัมน์ ' + miss.join(', ') + ')');
+  const out = []; let grp = '';
+  for(let i = 1; i < all.length; i++){
+    const r = all[i], g = c => String(r[ix(c)] ?? '').trim();
+    const m = g('subheadmsg').match(/กลุ่ม\s*:\s*(\d+)\s*\(\s*(.*?)\s*\)\s*$/);
+    if(m){ grp = m[1] + ' ' + m[2]; continue; }
+    if(!g('coorcode') || !g('coorname')) continue;
+    out.push({ code: g('coorcode'), name: g('coorname').replace(/\s+/g, ' '), address: g('address'), phone: g('tel'), email: g('email'),
+               branch: [g('branchno'), g('branchnm')].filter(Boolean).join(' '), grp });
+  }
+  return out;
+}
+// รายชื่อเจ้าหนี้ (เรียงตามรหัส) SUPPLIST.CSV: แถวหัว (ระดับ 1) + แถวข้อมูลทีละช่อง (ระดับ 2)
+function parseSupplist(text){
+  const all = csvParse(text), h = all[0].map(x => x.trim()), ix = n => h.indexOf(n);
+  const miss = ['code', 'name', 'type', 'desc', 'subhdlevel'].filter(n => ix(n) < 0);
+  if(miss.length) throw new Error('ไม่ใช่ไฟล์รายชื่อเจ้าหนี้ SUPPLIST (ไม่พบคอลัมน์ ' + miss.join(', ') + ')');
+  const map = new Map();
+  for(let i = 1; i < all.length; i++){
+    const r = all[i], code = String(r[ix('code')] || '').trim(), lvl = String(r[ix('subhdlevel')] || '').trim();
+    if(!code || /^00-00-\d+$/.test(code)) continue;
+    if(lvl === '1') map.set(code, { _name: String(r[ix('name')] || '').trim() });
+    else if(lvl === '2' && map.has(code)) map.get(code)[String(r[ix('type')] || '').trim()] = String(r[ix('desc')] || '').trim();
+  }
+  return [...map.entries()].map(([code, v]) => {
+    let tax = v['เลขผู้เสียภาษี'] || '';
+    if(!tax || tax === '0') tax = (v['เลขบัตรประชาชน'] || '').replace(/\s+/g, '');
+    const bno = v['รหัสสาขาในรายงานภาษี'] || '', bnm = v['ชื่อสาขาในรายงานภาษี'] || '';
+    return { code, name: (v['ชื่อเล่น'] || v._name).replace(/\s+/g, ' '), payee: v._name.replace(/\s+/g, ' '), taxId: tax === '0' ? '' : tax,
+             address: [v['ที่อยู่'], v['']].filter(Boolean).join(' '), phone: v['โทร.'] || '', email: v['E-Mail.'] || '',
+             branch: bno && bno !== '0' ? [bno, bnm].filter(x => x && x !== '0').join(' ') : '' };
+  });
+}
+$('#venImp').onclick = () => { $('#venImpFile').value = ''; $('#venImpFile').click(); };
+$('#venImpFile').onchange = async e => {
+  const f = e.target.files[0]; if(!f) return;
+  try{
+    const text = decodeCsv(await f.arrayBuffer());
+    if(!text) throw new Error('อ่านไฟล์ไม่ได้ — ต้องเป็นไฟล์ CSV ที่ export จาก Autoflight');
+    const list = /(^|,)gcoor(,|$)/.test(text.split('\n')[0]) ? parseSupplist(text) : parseSuppgrp(text);
+    if(!list.length) throw new Error('ไม่พบรายชื่อผู้จำหน่ายในไฟล์');
+    const have = new Set(vendorList.map(v => v.code).filter(Boolean)), names = new Set(vendorList.filter(v => !v.code).map(v => v.name));
+    const upd = list.filter(x => have.has(x.code) || names.has(x.name)).length;
+    const grps = new Set(list.map(x => x.grp).filter(Boolean)).size;
+    const kind = list[0].grp !== undefined ? `แยกตามกลุ่ม (${grps} กลุ่ม)` : `รายชื่อเจ้าหนี้ (มีเลขผู้เสียภาษี ${list.filter(x => x.taxId).length} ราย)`;
+    if(!confirm(`ไฟล์${kind}\nพบผู้จำหน่าย ${list.length} ราย\n• เพิ่มใหม่ ${list.length - upd} ราย\n• อัปเดตที่มีอยู่แล้ว ${upd} ราย (ชื่อ ที่อยู่ โทร สาขา${list[0].grp !== undefined ? ' กลุ่ม' : ''})\n\nรายการจ่ายประจำ / หัก ณ ที่จ่าย ที่ตั้งไว้จะไม่ถูกแก้ · เลขผู้เสียภาษีและชื่อในใบเติมให้เฉพาะที่ยังว่าง\nนำเข้าเลยไหม?`)) return;
+    let added = 0, updated = 0;
+    for(let i = 0; i < list.length; i += 200){
+      const res = await postApi({ action: 'vendorImport', items: list.slice(i, i + 200) });
+      if(!res || !res.success) throw new Error((res && res.errors || [])[0] || 'นำเข้าไม่สำเร็จ');
+      added += res.added; updated += res.updated;
+    }
+    await loadVendors(); renderVendors();
+    toast(`นำเข้าเรียบร้อย — เพิ่มใหม่ ${added} ราย · อัปเดต ${updated} ราย`);
+  }catch(err){ toast(err.message, true); }
+  finally{ e.target.value = ''; }
+};
 const VEN_F = { vnCode: 'code', vnName: 'name', vnPayee: 'payee', vnDesc: 'desc', vnAcct: 'acct', vnWht: 'whtLabel', vnTax: 'taxId', vnPhone: 'phone', vnAddr: 'address', vnNote: 'note' };
 function venOpen(v){
   curVen = v || null;

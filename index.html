@@ -2762,9 +2762,25 @@
   }
   function checkOver(s) {
     var mx = maxPer();
-    if (!mx || s.amount <= mx || s.overOk) return null;
-    if (confirm('ยอด ' + money(s.amount) + ' บาท เกินวงเงินต่อครั้ง (' + money(mx) + ' บาท)\n\nตามระเบียบ ยอดใหญ่ต้องทำใบตั้งเบิกส่งเจ้านาย\nได้รับอนุมัติให้จ่ายจากเงินสดย่อยแล้วใช่ไหม?')) { s.overOk = true; return null; }
-    return 'ยอดเกินวงเงินต่อครั้ง — ให้ทำใบตั้งเบิกส่งเจ้านายแทน';
+    s.overAsk = (mx && s.amount > mx && !s.overOk) ? 'ยอด ' + money(s.amount) + ' บาท เกินวงเงินต่อครั้ง (' + money(mx) + ' บาท)\n\nตามระเบียบ ยอดใหญ่ต้องทำใบตั้งเบิกส่งเจ้านาย\nได้รับอนุมัติให้จ่ายจากเงินสดย่อยแล้วใช่ไหม?' : '';
+    return null;
+  }
+  /** กล่องยืนยันในหน้าเว็บ (ไม่ใช้ confirm ของ browser ที่อาจถูกปิดไว้) */
+  function uiConfirm(msg, okLabel) {
+    return new Promise(function (resolve) {
+      var bg = document.createElement('div');
+      bg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:9999;display:flex;align-items:center;justify-content:center';
+      bg.innerHTML = '<div style="background:#fff;border-radius:10px;padding:18px 20px;max-width:440px;width:92%;box-shadow:0 8px 30px rgba(0,0,0,.25);font-size:15px">' +
+        '<div style="white-space:pre-line;line-height:1.6">' + esc(msg) + '</div>' +
+        '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">' +
+        '<button type="button" class="ebtn" data-x="0">ยกเลิก</button><button type="button" class="ebtn ebtn-pri" data-x="1">' + esc(okLabel || 'ยืนยัน') + '</button></div></div>';
+      var done = function (v) { document.removeEventListener('keydown', key, true); bg.remove(); resolve(v); };
+      var key = function (e) { if (e.key === 'Escape') { e.stopPropagation(); done(false); } if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); done(true); } };
+      bg.addEventListener('click', function (e) { var b = e.target.closest('[data-x]'); if (b) done(b.getAttribute('data-x') === '1'); });
+      document.addEventListener('keydown', key, true);
+      document.body.appendChild(bg);
+      setTimeout(function () { var b = bg.querySelector('[data-x="1"]'); if (b) b.focus(); }, 30);
+    });
   }
   function eTodo(t, text, act, label, cls) {
     return '<div class="e-todo' + (cls ? ' ' + cls : '') + '" data-id="' + esc(t.TxnId) + '"><span>' + text + '</span><button type="button" class="ebtn ebtn-sm" data-e="' + act + '">' + label + '</button></div>';
@@ -2796,10 +2812,19 @@
   function stripTags(h) { var d = document.createElement('div'); d.innerHTML = String(h).replace(/<br\s*\/?>/g, ' '); return d.textContent; }
 
   async function eSubmit() {
-    if (E.busy || !E.form) return;
+    if (E.busy || E.asking || !E.form) return;
+    E.asking = true;
+    try { await eSubmitInner(); } finally { E.asking = false; }
+  }
+  async function eSubmitInner() {
     var err = E.form.read ? E.form.read(E.state) : null;
     if (err) { wErr(err); var el = $('#e-err'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-    if (E.form.confirm && !confirm(E.form.confirm(E.state))) return;
+    wErr('');
+    if (E.state.overAsk) {
+      if (!(await uiConfirm(E.state.overAsk, 'ได้รับอนุมัติแล้ว'))) { wErr('ยอดเกินวงเงินต่อครั้ง — ให้ทำใบตั้งเบิกส่งเจ้านายแทน'); return; }
+      E.state.overOk = true; E.state.overAsk = '';
+    }
+    if (E.form.confirm && !(await uiConfirm(E.form.confirm(E.state), '✓ บันทึก'))) return;
     if (!E.form.wait) return eSubmitBackground();
     var btn = $('.ebtn-save');
     E.busy = true; if (btn) { btn.disabled = true; btn.textContent = 'กำลังบันทึก...'; }

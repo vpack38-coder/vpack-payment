@@ -1609,7 +1609,7 @@
       '<td class="nowrap">' + esc(t.TxnId) + '</td>' +
       '<td class="nowrap">' + thDate(t.RequestDate) + '</td>' +
       '<td>' + esc(t.Requester) + '</td>' +
-      '<td class="desc">' + (t.TxnType === 'สำรองจ่าย (เบิกคืน)' ? '<span class="badge b-reimb">เบิกคืน</span> ' : '') + esc(t.Description) + (t.Note ? '<div class="muted small">' + esc(t.Note) + '</div>' : '') + '</td>' +
+      '<td class="desc">' + (isDelivery(t) ? '<span class="badge b-reimb">ค่ารถส่งงาน</span> ' : t.TxnType === 'สำรองจ่าย (เบิกคืน)' ? '<span class="badge b-reimb">เบิกคืน</span> ' : '') + esc(t.Description) + (t.Note ? '<div class="muted small">' + esc(t.Note) + '</div>' : '') + '</td>' +
       (compact ? '' : '<td>' + esc(t.Category) + '</td>') +
       '<td class="r">' + money(t.RequestedAmount) + '</td>' +
       '<td class="r">' + money(t.TotalPaid) + '</td>' +
@@ -2522,7 +2522,7 @@
   function reportHtml(r) {
     var itemRows = r.items.map(function (t, i) {
       return '<tr><td class="r">' + (i + 1) + '</td><td class="nowrap">' + thDate(t.PaidDate) + '</td><td class="nowrap">' + esc(t.TxnId) + '</td><td>' + esc(t.Requester) + '</td>' +
-        '<td>' + (t.TxnType === 'สำรองจ่าย (เบิกคืน)' ? '[เบิกคืน] ' : '') + esc(t.Description) + (t.Status === S.statuses.CANCELLED ? ' <i>(ยกเลิก)</i>' : '') + '</td><td>' + (chOf(t.PayChannel) === CH_BANK ? 'โอน' : 'เงินสด') + '</td>' +
+        '<td>' + (isDelivery(t) ? '[ค่ารถส่งงาน] ' : t.TxnType === 'สำรองจ่าย (เบิกคืน)' ? '[เบิกคืน] ' : '') + esc(t.Description) + (t.Status === S.statuses.CANCELLED ? ' <i>(ยกเลิก)</i>' : '') + '</td><td>' + (chOf(t.PayChannel) === CH_BANK ? 'โอน' : 'เงินสด') + '</td>' +
         '<td class="r">' + money(t.TotalPaid) + '</td><td class="r">' + money(t.ActualAmount) + '</td><td class="r">' + money(t.ChangeReturned) + '</td>' +
         '<td>' + esc(t.DocStatus || (t.Status === S.statuses.PAID ? 'รอบิล' : '-')) + (t.VoucherNo ? '<br><span class="small">' + esc(t.VoucherNo) + '</span>' : '') + '</td></tr>';
     }).join('');
@@ -2713,6 +2713,7 @@
       eAct('advance', '💵', 'มีคนมาขอเบิกเงิน', 'ให้เงินไปซื้อของ') +
       eAct('bill', '🧾', 'มีคนเอาบิลมาคืน', waitBill.length ? 'พร้อมเงินทอน · รออยู่ ' + waitBill.length + ' คน' : 'พร้อมเงินทอน') +
       eAct('reimb', '↩️', 'มีคนจ่ายเงินตัวเองไปก่อน', 'ถือบิลมาขอเงินคืน') +
+      eAct('delivery', '🛵', 'จ่ายค่ารถส่งงาน', 'ให้พนักงานขี่รถไปส่งของ (ไม่มีบิล)') +
       eAct('topup', '🏦', 'เบิกเงินเข้ากองกลาง', 'จากบริษัท / ลูกค้าจ่ายเงินสด') +
       eAct('count', '🪙', 'นับเงินก่อนกลับบ้าน', 'ทำทุกเย็น') +
       eAct('report', '📄', 'เงินใกล้หมด ขอเติม', 'ทำรายงานส่งหัวหน้า') + '</div>';
@@ -2736,11 +2737,16 @@
     b.innerHTML = html;
     window.scrollTo(0, 0);
   }
-  var TONE = { advance: 'green', bill: 'blue', billfor: 'blue', reimb: 'purple', topup: 'teal', count: 'amber', report: 'coral', give: 'green', repay: 'purple' };
+  var TONE = { delivery: 'green', advance: 'green', bill: 'blue', billfor: 'blue', reimb: 'purple', topup: 'teal', count: 'amber', report: 'coral', give: 'green', repay: 'purple' };
   function eAct(key, ico, t, sub) {
     return '<button type="button" class="e-act tone-' + TONE[key] + '" data-e="' + key + '"><span class="e-ico">' + ico + '</span><span><span class="e-act-t">' + t + '</span><br><span class="e-act-s">' + esc(sub) + '</span></span></button>';
   }
   function lineTag(t) { return t.Source === 'line' ? '<span class="e-line-tag">📲 ขอผ่าน LINE</span> ' : ''; }
+  function deliveryCat() {
+    var cs = S.settings.categories || [];
+    return cs.filter(function (c) { return c === 'ค่ารถส่งงาน'; })[0] || cs.filter(function (c) { return /ส่งงาน/.test(c); })[0] || '';
+  }
+  function isDelivery(t) { return t && t.TxnType === 'สำรองจ่าย (เบิกคืน)' && /ค่ารถส่งงาน/.test(t.Note || ''); }
   function maxPer() { return num(S.settings.maxPerTxn); }
   function policyBox() {
     var pol = String(S.settings.pettyPolicy || '').trim(), mx = maxPer();
@@ -2981,6 +2987,37 @@
     },
 
     billfor: function (id) { var t = S.txnMap[id]; if (t) billForm(t); },
+
+    delivery: function () {
+      var cat = deliveryCat();
+      if (!cat) { toast('ยังไม่มีหมวด "ค่ารถส่งงาน" — ให้ผู้ดูแลระบบเพิ่มที่หน้าตั้งค่า (หมวดค่าใช้จ่าย)', 'err'); return; }
+      eForm({
+        title: '🛵 จ่ายค่ารถส่งงาน', tone: 'green', after: bindOverWarn,
+        html: function (s) {
+          return fName('ใครไปส่ง?', s) +
+            fRow('ไปส่งที่ไหน / ส่งอะไร?', '<textarea class="e-in" id="e-desc" rows="2" maxlength="500" placeholder="เช่น ส่งสติกเกอร์ให้ร้าน ABC ซอยวัดใหม่">' + esc(s.description || '') + '</textarea>') +
+            fMoney('ค่ารถกี่บาท?', 'e-amt', s.amount) + overWarnHtml() +
+            fChannel('จ่ายเป็นเงินสด หรือโอนให้?', s) + fDate('วันที่ไปส่ง', 'e-date');
+        },
+        read: function (s) {
+          var e = readName(s); if (e) return e;
+          s.description = val('e-desc'); if (!s.description) return 'กรุณาเขียนว่าไปส่งที่ไหน / ส่งอะไร';
+          var m = readMoney('e-amt', 'ค่ารถ'); if (m.err) return m.err; s.amount = m.v;
+          if (!s.channel) return 'กรุณาแตะว่าจ่ายเป็นเงินสด หรือโอน';
+          checkOver(s);
+          s.date = val('e-date') || S.today;
+          if (s.date > S.today) return 'วันที่ไปส่งต้องไม่เป็นวันข้างหน้า';
+          return null;
+        },
+        confirm: function (s) { return 'ยืนยันจ่ายค่ารถส่งงาน?\n\n' + s.requester + ' ' + money(s.amount) + ' บาท (' + (s.channel === CH_BANK ? 'โอน' : 'เงินสด') + ')\nไปส่ง: ' + s.description; },
+        save: async function (s) {
+          var r = await call('createTransaction', { txnType: 'reimburse', requestDate: s.date, requester: s.requester, description: s.description, category: cat,
+            requestedAmount: s.amount, docStatus: 'อื่น ๆ', docOther: 'ไม่มีบิล (ค่ารถส่งงาน)', note: 'ค่ารถส่งงาน',
+            payNow: true, paidDate: S.today < s.date ? s.date : S.today, payChannel: s.channel, clientRequestId: s.rid });
+          easyDone('จ่ายค่ารถแล้ว เลขที่ ' + esc(r.txnId) + '<br><span class="e-muted">รายการนี้ปิดเรียบร้อย ไม่ต้องรอบิล</span>', '', r.txnId);
+        }
+      }, { rid: rid(), channel: CH_CASH });
+    },
 
     reimb: function () {
       eForm({

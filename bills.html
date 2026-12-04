@@ -512,7 +512,7 @@
       <button class="btn-ghost btn-small" id="gClear">ล้างวันที่</button>
       <select id="gCat"><option value="">ทุกประเภท</option></select>
       <input type="text" id="gSearch" placeholder="ค้นหาชื่อ/เลขที่/เลขเช็ค" style="width:200px">
-      <label><input type="checkbox" id="gShowCancel"> แสดงใบที่ยกเลิก</label>
+      <label><input type="checkbox" id="gShowCancel" checked> แสดงใบที่ยกเลิก</label>
     </div>
   </div>
   <div class="stats" id="gStats"></div>
@@ -615,6 +615,7 @@
     <div class="modal-actions">
       <button class="btn-ghost" id="eClose">ปิด</button>
       <button class="btn-danger gv-only" id="eGvCancel" style="display:none">ยกเลิกใบนี้</button>
+      <button class="btn-danger gv-only admin-only" id="eGvDelete" style="display:none">🗑 ลบใบนี้</button>
       <span style="margin-right:auto"></span>
       <button class="btn-ghost" id="eSaveOnly">💾 บันทึก (ไม่พิมพ์)</button>
       <button class="btn-ghost" id="ePrintItems">🖨️ พิมพ์เฉพาะช่องรายการ</button>
@@ -1407,11 +1408,29 @@ function confirmPickup(r){
   $('#mDate').value = todayBE();
   setTimeout(() => $('#mReceiver').focus(), 60);
 }
+/** กล่องใส่เหตุผลในหน้าเว็บ (แทน prompt ของ browser ที่บางเครื่องถูกบล็อก) — คืนข้อความ หรือ null */
+function askReason(msg, okLabel = 'ตกลง', placeholder = 'เหตุผล'){
+  return new Promise(resolve => {
+    const bg = document.createElement('div');
+    bg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:9999;display:flex;align-items:center;justify-content:center';
+    bg.innerHTML = `<div style="background:#fff;border-radius:8px;padding:16px 18px;max-width:460px;width:92%;box-shadow:0 8px 30px rgba(0,0,0,.25);font-family:Tahoma,sans-serif;font-size:14px">
+      <div style="white-space:pre-line;line-height:1.6">${esc(msg)}</div>
+      <input data-in maxlength="300" placeholder="${esc(placeholder)}" style="width:100%;box-sizing:border-box;margin-top:10px;padding:6px 8px;font:inherit;border:1px solid #bbb;border-radius:4px">
+      <div data-err style="color:#c0392b;font-size:12.5px;min-height:16px;margin-top:3px"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px"><button type="button" class="btn-ghost" data-x="0">ยกเลิก</button><button type="button" class="btn-danger" data-x="1">${esc(okLabel)}</button></div></div>`;
+    const inp = bg.querySelector('[data-in]');
+    const done = v => { document.removeEventListener('keydown', key, true); bg.remove(); resolve(v); };
+    const ok = () => { const v = inp.value.trim(); if(v.length < 3){ bg.querySelector('[data-err]').textContent = 'กรุณาใส่เหตุผล (อย่างน้อย 3 ตัวอักษร)'; inp.focus(); return; } done(v); };
+    const key = e => { if(e.key === 'Escape'){ e.stopPropagation(); done(null); } if(e.key === 'Enter'){ e.preventDefault(); e.stopPropagation(); ok(); } };
+    bg.addEventListener('click', e => { const b = e.target.closest('[data-x]'); if(b) b.dataset.x === '1' ? ok() : done(null); });
+    document.addEventListener('keydown', key, true);
+    document.body.appendChild(bg); setTimeout(() => inp.focus(), 30);
+  });
+}
 $('#btnDelBill').onclick = async () => {
   const r = openRows[0];
-  const reason = prompt(`ลบใบวางบิล ${refFmt(r['เลขที่อ้างอิง'])} ของ ${r['ชื่อผู้จำหน่าย']} (${money(r['ยอดเงิน'])} บาท) ออกจากระบบ?\nใช้กรณีนำเข้าผิดเท่านั้น (เก็บสำเนาไว้ในประวัติ)\n\nเหตุผลที่ลบ:`);
+  const reason = await askReason(`🗑 ลบใบวางบิล ${refFmt(r['เลขที่อ้างอิง'])} ของ ${r['ชื่อผู้จำหน่าย']} (${money(r['ยอดเงิน'])} บาท) ออกจากระบบ?\nใช้กรณีนำเข้าผิดเท่านั้น (เก็บสำเนาไว้ในประวัติ)`, 'ลบ', 'เหตุผลที่ลบ');
   if(reason === null) return;
-  if(!reason.trim()){ toast('กรุณาใส่เหตุผลที่ลบ', true); return; }
   const res = await postApi({ action: 'delete', kind: 'bill', id: r.rowId, reason: reason.trim() });
   if(!res || !res.success){ toast((res && res.errors || [])[0] || 'ลบไม่สำเร็จ', true); return; }
   selected.delete(r.rowId);
@@ -1655,6 +1674,7 @@ function openVEditor(v){
   $('#eAddVen').checked = false; updAddVen();
   const locked = gv && v.status === 'ยกเลิก';
   $('#eGvCancel').style.display = gv && v.Id && !locked ? '' : 'none';
+  $('#eGvDelete').style.display = gv && v.Id && IS_ADMIN ? '' : 'none';
   $('#eSaveOnly').style.display = locked ? 'none' : '';
   $('#eSaveOnly').textContent = gv ? '💾 บันทึก' : '💾 บันทึก (ไม่พิมพ์)';
   methodUi();
@@ -1856,17 +1876,38 @@ async function saveGv(v){
     return res;
   }finally{ btns.forEach(b => b.disabled = false); }
 }
+$('#eGvDelete').onclick = async () => {
+  if(!curV || !curV.Id) return;
+  const g = gvs.find(x => String(x.Id) === String(curV.Id)); if(!g) return;
+  if(await deleteGv(g)) $('#vOverlay').classList.remove('open');
+};
 $('#eGvCancel').onclick = async () => {
   if(!curV || !curV.Id) return;
-  const reason = prompt(`ยกเลิกใบสำคัญจ่าย ${curV.no} ?\nใบจะยังเก็บไว้ในระบบ (ขีดฆ่า) ไม่นับในรายงาน\n\nเหตุผลที่ยกเลิก:`);
+  const reason = await askReason(`ยกเลิกใบสำคัญจ่าย ${curV.no} ?\nใบจะยังเก็บไว้ในระบบ (ขีดฆ่า) ไม่นับในรายงาน · เลขที่นี้จะไม่ถูกใช้ซ้ำ\n(ถ้าออกใบผิดและอยากให้เลขที่กลับไปใช้ใหม่ ให้กด "ลบใบนี้" แทน)`, 'ยกเลิกใบนี้', 'เหตุผลที่ยกเลิก');
   if(reason === null) return;
-  if(!reason.trim()){ toast('กรุณาใส่เหตุผลที่ยกเลิก', true); return; }
   const res = await postApi({ action: 'gvCancel', id: curV.Id, reason: reason.trim() });
   if(!res || !res.success){ toast((res && res.errors || [])[0] || 'ยกเลิกไม่สำเร็จ', true); return; }
   await loadGv(); renderGv(); renderReport();
   $('#vOverlay').classList.remove('open');
   toast('ยกเลิกใบ ' + curV.no + ' แล้ว');
 };
+/** ลบใบสำคัญจ่ายทั่วไปออกจากระบบ (ผู้ดูแลระบบ) — ถ้าเป็นเลขล่าสุดของเดือน เลขที่จะกลับไปใช้ใหม่ */
+async function deleteGv(g){
+  if(!IS_ADMIN){ toast('เฉพาะผู้ดูแลระบบเท่านั้นที่ลบได้', true); return false; }
+  const pre = String(g.No || '').replace(/\d+$/, '');
+  const isLast = !gvs.concat([]).some(x => x.Id !== g.Id && String(x.No || '').startsWith(pre) && String(x.No) > String(g.No)) &&
+    !rows.some(r => String(r['เลขที่ใบสำคัญจ่าย'] || '').startsWith(pre) && String(r['เลขที่ใบสำคัญจ่าย']) > String(g.No));
+  const reason = await askReason(`🗑 ลบใบสำคัญจ่าย ${g.No} (${g.Payee || '-'} ${money(g.Net)} บาท) ออกจากระบบ?\n` +
+    (isLast ? 'ใบนี้เป็นเลขล่าสุด — ลบแล้วใบถัดไปจะได้เลข ' + g.No + ' แทน' : '⚠ ใบนี้ไม่ใช่เลขล่าสุด ลบแล้วเลข ' + g.No + ' จะเว้นว่างไว้ (ใบหลังจากนี้ไม่เลื่อนเลข)') +
+    '\n(ระบบเก็บสำเนาไว้ในประวัติ)', 'ลบใบนี้', 'เหตุผลที่ลบ เช่น ออกใบซ้ำ');
+  if(reason === null) return false;
+  const res = await postApi({ action: 'delete', kind: 'voucher', id: g.Id, reason });
+  if(!res || !res.success){ toast((res && res.errors || [])[0] || 'ลบไม่สำเร็จ', true); return false; }
+  gSelected.delete(g.Id);
+  await loadGv(); renderGv(); renderReport();
+  toast('ลบใบ ' + g.No + ' แล้ว');
+  return true;
+}
 function fillCats(){
   const all = [...new Set(CATS.concat(gvs.map(g => g.Category).filter(Boolean)))];
   $('#catList').innerHTML = all.map(c => `<option value="${esc(c)}">`).join('');
@@ -1909,6 +1950,10 @@ function renderGv(){
     b2.title = 'สร้างใบใหม่จากใบนี้ (เช่น บิลรายเดือน) — วันที่วันนี้ ล้างเลขเช็ค/ใบเสร็จ';
     b2.onclick = () => { const v = gvToV(g); Object.assign(v, { Id: '', no: '', date: todayBE(), chk: '', chkDate: '', receipt: '', status: '', note: '', rid: newRid() }); openVEditor(v); };
     act.appendChild(b2);
+    if(IS_ADMIN){
+      const b3 = document.createElement('button'); b3.className = 'btn-row-action'; b3.style.cssText = 'margin-left:4px;background:#fdecea;color:#c0392b';
+      b3.textContent = '🗑 ลบ'; b3.title = 'ลบใบนี้ออกจากระบบ (ออกใบผิด/ซ้ำ)'; b3.onclick = () => deleteGv(g); act.appendChild(b3);
+    }
     body.appendChild(tr);
   });
   const act = list.filter(g => g.Status !== 'ยกเลิก');
@@ -2049,7 +2094,7 @@ $('#vnSave').onclick = async () => {
 };
 $('#vnDel').onclick = async () => {
   if(!curVen) return;
-  const reason = prompt(`ลบ "${curVen.name}" ออกจากรายชื่อ?\n(ใบวางบิล/ใบสำคัญจ่ายที่มีอยู่ไม่หาย)\n\nเหตุผลที่ลบ:`);
+  const reason = await askReason(`ลบ "${curVen.name}" ออกจากรายชื่อ?\n(ใบวางบิล/ใบสำคัญจ่ายที่มีอยู่ไม่หาย)`, 'ลบ', 'เหตุผลที่ลบ');
   if(reason === null) return;
   if(!reason.trim()){ toast('กรุณาใส่เหตุผล', true); return; }
   const res = await postApi({ action: 'delete', kind: 'vendor', id: curVen.Id, reason: reason.trim() });

@@ -2178,12 +2178,15 @@ function voucherPage(v, mode){
     // จำนวนเงินจ่าย
     box(0, 429, FW, 473); box(307, 429, 307, 473, 'l');
     txt(8, 429, 150, 473, 'จำนวนเงินจ่าย', 'h'); dots(130, 465, 266); txt(266, 429, 307, 473, 'บาท', 'h', 'center');
-    // วิธีจ่าย
-    box(0, 473, FW, 518); box(98, 473, 98, 518, 'l');
-    box(6, 482, 32, 510); txt(40, 473, 98, 518, 'เงินสด', 'h sm');
-    box(104, 482, 128, 510); txt(136, 473, 222, 518, 'เช็คธนาคาร', 'h sm');
-    dots(222, 508, 330); txt(334, 473, 380, 518, 'สาขา', 'h sm'); dots(380, 508, 578);
-    txt(588, 473, 645, 518, 'เลขที่เช็ค', 'h sm'); dots(645, 508, 772); txt(782, 473, 835, 518, 'ลงวันที่', 'h sm'); dots(835, 508, FW - 4);
+    // วิธีจ่าย: [ ] เงินสด  [ ] เงินโอน  [ ] เช็ค | ธนาคาร … สาขา … เลขที่เช็ค … ลงวันที่ …
+    box(0, 473, FW, 518); box(306, 473, 306, 518, 'l');
+    box(10, 483, 32, 508);   txt(38, 473, 106, 518, 'เงินสด', 'h sm');
+    box(112, 483, 134, 508); txt(140, 473, 216, 518, 'เงินโอน', 'h sm');
+    box(226, 483, 248, 508); txt(254, 473, 304, 518, 'เช็ค', 'h sm');
+    txt(312, 473, 372, 518, 'ธนาคาร', 'h sm'); dots(372, 508, 482);
+    txt(488, 473, 528, 518, 'สาขา', 'h sm'); dots(528, 508, 612);
+    txt(618, 473, 690, 518, 'เลขที่เช็ค', 'h sm'); dots(690, 508, 792);
+    txt(798, 473, 854, 518, 'ลงวันที่', 'h sm'); dots(854, 508, FW - 4);
     // ช่องเซ็น
     box(0, 518, FW, 600); box(0, 566, FW, 566, 't');
     [162, 330, 482, 645, 787].forEach(x => box(x, 518, x, 600, 'l'));
@@ -2194,11 +2197,12 @@ function voucherPage(v, mode){
     txt(335, 77, FW - 2, 113, v.payee, '', 'right');            // ชื่อเจ้าหนี้บรรทัดของตัวเอง (เห็นเต็มชื่อ)
     txt(130, 429, 266, 470, m2(v.net), '', 'right');
     txt(307, 429, FW, 473, v.net ? bahtText(v.net) : '', 'baht', 'center');
-    txt(6, 482, 32, 510, v.method === 'เงินสด' ? '✓' : '', 'mark', 'center');
-    txt(104, 482, 128, 510, v.method === 'เช็ค' ? '✓' : '', 'mark', 'center');
+    txt(10, 483, 32, 508, v.method === 'เงินสด' ? '✓' : '', 'mark', 'center');
+    txt(112, 483, 134, 508, (v.method === 'โอน' || v.method === 'หักบัญชี') ? '✓' : '', 'mark', 'center');
+    txt(226, 483, 248, 508, v.method === 'เช็ค' ? '✓' : '', 'mark', 'center');
     if(v.method !== 'เงินสด'){
-      txt(222, 473, 330, 512, (v.method === 'เช็ค' ? '' : METHOD_TXT[v.method] + ' ') + bankName.trim(), '', 'center'); txt(380, 473, 578, 512, br.join('-').trim(), '', 'center');
-      txt(645, 473, 772, 512, v.chk, '', 'center'); txt(835, 473, FW, 512, dShort(toYMD(v.chkDate)) || v.chkDate, '', 'center');
+      txt(372, 473, 482, 512, (v.method === 'หักบัญชี' ? 'หักบัญชี ' : '') + bankName.trim(), '', 'center'); txt(528, 473, 612, 512, br.join('-').trim(), '', 'center');
+      txt(690, 473, 792, 512, v.chk, '', 'center'); txt(854, 473, FW, 512, dShort(toYMD(v.chkDate)) || v.chkDate, '', 'center');
     }
     txt(162, 518, 330, 566, cal.preparer, '', 'center');
   }
@@ -2207,7 +2211,7 @@ function voucherPage(v, mode){
     const y1 = rowTop(10 + i), y2 = y1 + 29;
     const m = l.t.match(/^(ภาษีเงินได้.*?)\s*(\([^)]*\))\s*$/);
     if(m) out.push(`<div class="t" style="${R(135, y1, 541, y2)}">${esc(m[1])}<span style="margin-left:9mm">${esc(m[2])}</span></div>`);
-    else if(PAYRE.test(l.t)) txt(150, y1, 541, y2, l.t);
+    else if(PAYRE.test(l.t) || (l.cr !== '' && l.cr != null && (l.dr === '' || l.dr == null))) txt(150, y1, 541, y2, l.t);   // บรรทัดเครดิต เยื้องเข้า
     else txt(58, y1, 541, y2, l.t);
     txt(541, y1, 645, y2, l.a, '', 'center');
     txt(645, y1, 787, y2, l.dr === '' ? '' : m2(l.dr), '', 'right'); txt(787, y1, FW, y2, l.cr === '' ? '' : m2(l.cr), '', 'right');

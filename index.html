@@ -3549,7 +3549,7 @@ function printVouchers(list, mode){
     var date = hasActual ? (t.ReceivedDate || t.PaidDate) : (t.PaidDate || t.RequestDate);
     var lines = Array.from({ length: 5 }, function () { return { t: '', a: '', dr: '', cr: '' }; });
     if (hasActual || reimb) {
-      lines[0] = { t: t.Description + (t.Category ? ' (' + String(t.Category).trim() + ')' : ''), a: '', dr: round2(amount), cr: '' };
+      lines[0] = { t: vLineText(t), a: '', dr: round2(amount), cr: '' };
       if (!reimb && num(t.ChangeReturned) > 0) lines[1] = { t: 'รับเงินทดรอง ' + m2(t.TotalPaid) + ' คืนเงินทอน ' + m2(t.ChangeReturned), a: '', dr: '', cr: '' };
     } else {
       lines[0] = { t: 'เงินทดรองจ่าย — ' + t.Description, a: '', dr: round2(amount), cr: '' };
@@ -3558,14 +3558,62 @@ function printVouchers(list, mode){
     if (rcpt) lines[3] = { t: 'ใบเสร็จเลขที่ ' + rcpt, a: '', dr: '', cr: '' };
     var bank = chOf(t.PayChannel) === CH_BANK;
     lines[4] = { t: bank ? 'เงินโอน (บัญชีผู้ดูแลเงินสดย่อย)' : 'เงินสด', a: '', dr: '', cr: round2(amount) };
+    var ov = vOverride(t.TxnId);
+    if (ov && ov.text) lines[0].t = ov.text;
     return {
-      no: '', date: date, payee: String(t.Payee || '').trim() || String(t.Requester || '').trim(), lines: lines, method: bank ? 'โอน' : 'เงินสด', bank: '', chk: '', chkDate: '',
+      no: '', date: date, payee: (ov && ov.payee) || String(t.Payee || '').trim() || String(t.Requester || '').trim(), lines: lines, method: bank ? 'โอน' : 'เงินสด', bank: '', chk: '', chkDate: '',
       receipt: rcpt, net: round2(amount), rows: null,
       refText: 'อ้างอิงเงินสดย่อย : ' + t.TxnId + (reimb ? ' (เบิกคืน)' : (hasActual ? '' : ' (ทดรองจ่าย รอบิล)'))
     };
   }
-  function printVoucher(t) {
+  /** ข้อความรายการในใบสำคัญจ่าย: ใช้ชื่อหมวด (ถ้าหมวด "อื่น ๆ" ใช้รายละเอียดที่คีย์) */
+  function vLineText(t) {
+    var cat = String(t.Category || '').trim();
+    return (!cat || /^อื่น/.test(cat)) ? String(t.Description || '').trim() : cat;
+  }
+  /** ค่าที่แก้ก่อนพิมพ์ (จำไว้ในเครื่องนี้ ต่อเลขที่รายการ) */
+  function vOverride(id, val) {
+    var key = 'pc_vov_' + id;
+    try {
+      if (val === undefined) { var x = localStorage.getItem(key); return x ? JSON.parse(x) : null; }
+      if (val) localStorage.setItem(key, JSON.stringify(val)); else localStorage.removeItem(key);
+    } catch (e) { return null; }
+  }
+  function vEditBox(t) {
+    return new Promise(function (resolve) {
+      var base = voucherFromTxn(t), dflt = { payee: String(t.Payee || '').trim() || String(t.Requester || '').trim(), text: vLineText(t) };
+      var bg = document.createElement('div');
+      bg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:9999;display:flex;align-items:center;justify-content:center';
+      bg.innerHTML = '<div style="background:#fff;border-radius:10px;padding:16px 20px;max-width:520px;width:94%;box-shadow:0 8px 30px rgba(0,0,0,.25);font-size:14px">' +
+        '<div style="font-weight:bold;font-size:15px;margin-bottom:10px">🖨 ใบสำคัญจ่าย ' + esc(t.TxnId) + ' — ตรวจ/แก้ก่อนพิมพ์</div>' +
+        '<label style="display:block;margin-bottom:3px">จ่ายให้</label><input class="e-in" data-f="payee" maxlength="200" style="width:100%;box-sizing:border-box" value="' + esc(base.payee) + '">' +
+        '<label style="display:block;margin:10px 0 3px">รายการ (บรรทัดแรก)</label><input class="e-in" data-f="text" maxlength="200" style="width:100%;box-sizing:border-box" value="' + esc(base.lines[0].t) + '">' +
+        '<div class="e-muted e-small" style="margin-top:6px">ที่คีย์ตอนเบิก: ' + esc(t.Description) + ' · หมวด ' + esc(t.Category) + '<br>ค่าที่แก้จะจำไว้ในเครื่องนี้ พิมพ์ซ้ำครั้งหน้าใช้ค่าเดิม</div>' +
+        '<div style="display:flex;gap:8px;justify-content:space-between;margin-top:14px;flex-wrap:wrap">' +
+        '<button type="button" class="ebtn" data-x="r" title="กลับไปใช้ชื่อหมวด/ชื่อตามบิล">↺ ค่าเริ่มต้น</button>' +
+        '<span style="display:flex;gap:8px"><button type="button" class="ebtn" data-x="0">ยกเลิก</button><button type="button" class="ebtn ebtn-pri" data-x="1">🖨 พิมพ์</button></span></div></div>';
+      var f = function (k) { return bg.querySelector('[data-f="' + k + '"]'); };
+      var done = function (v) { document.removeEventListener('keydown', key, true); bg.remove(); resolve(v); };
+      var go = function () {
+        var v = { payee: f('payee').value.trim(), text: f('text').value.trim() };
+        vOverride(t.TxnId, (v.payee !== dflt.payee || v.text !== dflt.text) ? v : null);
+        done(true);
+      };
+      var key = function (e) { if (e.key === 'Escape') { e.stopPropagation(); done(false); } if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); go(); } };
+      bg.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-x]'); if (!b) return;
+        var x = b.getAttribute('data-x');
+        if (x === 'r') { f('payee').value = dflt.payee; f('text').value = dflt.text; return; }
+        if (x === '1') go(); else done(false);
+      });
+      document.addEventListener('keydown', key, true);
+      document.body.appendChild(bg);
+      setTimeout(function () { f('text').focus(); }, 30);
+    });
+  }
+  async function printVoucher(t, direct) {
     if (!t) { toast('ไม่พบข้อมูลรายการ', 'err'); return; }
+    if (!direct && !(await vEditBox(t))) return;
     printVouchers([voucherFromTxn(t)], voucherMode());
   }
   async function printVoucherById(id) {
@@ -3595,7 +3643,7 @@ function printVouchers(list, mode){
     $('#vs-test').addEventListener('click', function () {
       saveVoucherSettings();
       printVoucher({ TxnId: 'PC-TEST', TxnType: 'ทดรองจ่าย', Requester: 'ทดสอบ ตำแหน่งพิมพ์', Description: 'ซื้ออุปกรณ์สำนักงาน (ทดสอบ)', Category: 'อุปกรณ์สำนักงาน',
-        RequestedAmount: 500, PaidAmount: 500, TotalPaid: 500, ActualAmount: 430, ChangeReturned: 70, PaidDate: S.today, ReceivedDate: S.today, Status: S.statuses.CLOSED, VoucherNo: '' });
+        RequestedAmount: 500, PaidAmount: 500, TotalPaid: 500, ActualAmount: 430, ChangeReturned: 70, PaidDate: S.today, ReceivedDate: S.today, Status: S.statuses.CLOSED, VoucherNo: '' }, true);
     });
   }
 
@@ -3669,13 +3717,13 @@ function printVouchers(list, mode){
       return '<div class="e-bar-row"><span class="e-bar-l">' + esc(n) + '</span><span class="e-bar"><span class="e-bar-f c' + ((i + 3) % 6) + '" style="width:' + w + '%"></span></span><span class="e-bar-v">' + byPerson[n] + ' ครั้ง</span></div>';
     }).join('') : '<div class="e-muted">ยังไม่มีรายการ</div>') + '</div>';
     html += '</div>';
-    html += '<div class="e-panel"><div class="e-panel-t">รายการล่าสุด</div><table class="e-recent"><thead><tr><th>เลขที่</th><th>วันที่</th><th>ใคร</th><th>ซื้ออะไร</th><th class="r">บาท</th><th>สถานะ</th><th></th></tr></thead><tbody>' +
+    html += '<div class="e-panel"><div class="e-panel-t">รายการล่าสุด</div><table class="e-recent"><thead><tr><th>เลขที่</th><th>วันที่</th><th>ใคร</th><th>ซื้ออะไร</th><th class="r">บาท</th><th>สถานะ</th><th>ใบสำคัญจ่าย / ลบ</th></tr></thead><tbody>' +
       (rows.length ? rows.slice(0, 12).map(function (t) {
         var fs = friendlyStatus(t), amt = t.ActualAmount !== '' ? t.ActualAmount : (t.PaidAmount !== '' ? t.TotalPaid : t.RequestedAmount);
         var canPrint = t.Status !== st.CANCELLED && (t.Status !== st.PENDING || isReimbT(t));
         return '<tr><td class="nowrap e-small">' + esc(t.TxnId) + '</td><td class="nowrap">' + thDate(t.PaidDate || t.RequestDate) + '</td><td>' + esc(t.Requester) + '</td><td>' + esc(t.Description) + '</td><td class="r">' + money(amt) + '</td>' +
-          '<td><span class="e-pill tone-' + fs[1] + '">' + fs[0] + '</span></td><td class="nowrap">' + (canPrint ? '<button type="button" class="e-mini" data-e="voucher" data-v="' + esc(t.TxnId) + '" title="พิมพ์ใบสำคัญจ่าย">🖨</button>' : '') +
-            (canDel('txn') && roundOpen(t.RoundId) ? ' <button type="button" class="e-mini" data-e="deltxn" data-v="' + esc(t.TxnId) + '" title="ลบรายการนี้ (บันทึกซ้ำ / บันทึกผิด)">🗑</button>' : '') + '</td></tr>';
+          '<td><span class="e-pill tone-' + fs[1] + '">' + fs[0] + '</span></td><td class="nowrap">' + (canPrint ? '<button type="button" class="e-mini" style="background:#e8f0fc;color:#2f5fd0" data-e="voucher" data-v="' + esc(t.TxnId) + '" title="พิมพ์ใบสำคัญจ่าย">🖨 พิมพ์ใบสำคัญจ่าย</button>' : '') +
+            (canDel('txn') && roundOpen(t.RoundId) ? ' <button type="button" class="e-mini" data-e="deltxn" data-v="' + esc(t.TxnId) + '" title="ลบรายการนี้ (บันทึกซ้ำ / บันทึกผิด)">🗑 ลบ</button>' : '') + '</td></tr>';
       }).join('') : '<tr><td colspan="7" class="e-muted">ยังไม่มีรายการ</td></tr>') + '</tbody></table>' +
       (rows.length > 12 ? '<div class="e-muted e-small" style="margin-top:6px">แสดง 12 รายการล่าสุด · รายการเก่ากว่านี้ดู/ลบได้ที่ ⚙ โหมดเต็ม → รายการเบิก</div>' : '') + '</div>';
     b.innerHTML = html;

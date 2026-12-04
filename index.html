@@ -1440,6 +1440,7 @@
     var cats = S.settings.categories.map(function (c) { return opt(c); }).join('');
     setOptions('#new-cat', opt('', '-- เลือกหมวด --') + cats);
     setOptions('#new-doc', opt('', '-- เลือก --') + S.docStatuses.map(function (d) { return opt(d); }).join(''));
+    payeeList();
     setOptions('#flt-cat', opt('', 'ทุกหมวด') + cats);
 
     var st = S.statuses;
@@ -1815,7 +1816,7 @@
       fg('สถานะเอกสาร *', docSelect(t.DocStatus)) +
       '<div class="fg docother hidden"><label>ระบุสถานะเอกสาร *</label>' + inText('docOther', docOtherValue(t.DocStatus), 100) + '</div>' +
       fg('เลขที่ใบเสร็จ (ถ้ามี)', inText('voucherNo', t.VoucherNo, 50)) +
-      fg('จ่ายให้ (ชื่อร้าน/บริษัทตามบิล)', inText('payee', t.Payee, 200) + payeeList()) +
+      fg('จ่ายให้ (ชื่อร้าน/บริษัทตามบิล)', inText('payee', t.Payee, 200, false, 'dl-payee') + payeeList()) +
       fg('ตำแหน่ง/หมายเหตุเอกสารฉบับจริง', inText('docLocation', t.DocLocation, 300)) +
       fg('หมายเหตุเพิ่มเติม', inText('note', t.Note, 500), true) +
       '<div class="fg full"><label class="chk"><input type="checkbox" name="closeNow"> ตรวจแล้ว — ปิดรายการทันที</label></div>',
@@ -1911,7 +1912,7 @@
         fg('หมายเหตุ', inText('note', t.Note, 500), true) +
         '<div class="fg full muted small">ยอดเงินของรายการที่ส่งบิลแล้ว ให้แก้ด้วยปุ่ม "แก้บิล" (ทำได้ก่อนปิดรายการ)</div>';
     }
-    html += fg('จ่ายให้ (ชื่อร้าน/บริษัทตามบิล) — ใช้พิมพ์ในใบสำคัญจ่าย', inText('payee', t.Payee, 200) + payeeList(), true);
+    html += fg('จ่ายให้ (ชื่อร้าน/บริษัทตามบิล) — ใช้พิมพ์ในใบสำคัญจ่าย', inText('payee', t.Payee, 200, false, 'dl-payee') + payeeList(), true);
     var form = openModal((early ? 'แก้ไขรายการ — ' : 'แก้ไขข้อมูลเอกสาร — ') + t.TxnId, html, async function (d) {
       if (early && num(d.requestedAmount) <= 0) throw new Error('จำนวนเงินที่ขอต้องมากกว่า 0');
       d.txnId = t.TxnId; d.clientRequestId = reqId;
@@ -2749,11 +2750,38 @@
   }
   function lineTag(t) { return t.Source === 'line' ? '<span class="e-line-tag">📲 ขอผ่าน LINE</span> ' : ''; }
   /** รายชื่อ "จ่ายให้" ที่เคยใช้ (ช่วยพิมพ์ไม่ต้องพิมพ์ใหม่) */
+  var VENDORS = null, vendorsLoading = false;
+  /** โหลดรายชื่อเจ้าหนี้จากระบบจ่ายเช็ค (bp_vendors) ครั้งเดียว */
+  function loadVendors() {
+    if (VENDORS || vendorsLoading) return;
+    vendorsLoading = true;
+    (async function () {
+      var all = [];
+      try {
+        for (var from = 0; from < 20000; from += 1000) {
+          var res = await sb().from('bp_vendors').select('name,payee').order('name').range(from, from + 999);
+          if (res.error) throw res.error;
+          all = all.concat(res.data || []);
+          if (!res.data || res.data.length < 1000) break;
+        }
+        VENDORS = all.map(function (v) { return String(v.payee || v.name || '').trim(); }).filter(Boolean);
+      } catch (e) { VENDORS = []; }
+      vendorsLoading = false;
+      payeeList();
+    })();
+  }
+  /** รายชื่อ "จ่ายให้": ที่เคยใช้ในเงินสดย่อย + เจ้าหนี้ในระบบจ่ายเช็ค (พิมพ์เองได้เสมอ) */
   function payeeList() {
-    var old = document.getElementById('dl-payee'); if (old) old.remove();
+    loadVendors();
     var seen = {}, out = [];
-    Object.keys(S.txnMap || {}).map(function (k) { return S.txnMap[k]; }).forEach(function (t) { var v = String(t.Payee || '').trim(); if (v && !seen[v]) { seen[v] = 1; out.push(v); } });
-    return '<datalist id="dl-payee">' + out.slice(0, 200).map(function (v) { return '<option value="' + esc(v) + '">'; }).join('') + '</datalist>';
+    var add = function (v) { v = String(v || '').trim(); if (v && !seen[v]) { seen[v] = 1; out.push(v); } };
+    Object.keys(S.txnMap || {}).map(function (k) { return S.txnMap[k]; }).forEach(function (t) { add(t.Payee); });
+    (VENDORS || []).forEach(add);
+    // datalist เดียวไว้ท้ายหน้า ใช้ร่วมกันทุกฟอร์ม (คืนค่าว่างเพื่อแทรกต่อท้าย html ได้)
+    var dl = document.getElementById('dl-payee');
+    if (!dl) { dl = document.createElement('datalist'); dl.id = 'dl-payee'; document.body.appendChild(dl); }
+    dl.innerHTML = out.slice(0, 3000).map(function (v) { return '<option value="' + esc(v) + '">'; }).join('');
+    return '';
   }
   function deliveryCat() {
     var cs = S.settings.categories || [];
@@ -3590,7 +3618,7 @@ function printVouchers(list, mode){
       bg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:9999;display:flex;align-items:center;justify-content:center';
       bg.innerHTML = '<div style="background:#fff;border-radius:10px;padding:16px 20px;max-width:520px;width:94%;box-shadow:0 8px 30px rgba(0,0,0,.25);font-size:14px">' +
         '<div style="font-weight:bold;font-size:15px;margin-bottom:10px">🖨 ใบสำคัญจ่าย ' + esc(t.TxnId) + ' — ตรวจ/แก้ก่อนพิมพ์</div>' +
-        '<label style="display:block;margin-bottom:3px">จ่ายให้</label><input class="e-in" data-f="payee" maxlength="200" style="width:100%;box-sizing:border-box" value="' + esc(base.payee) + '">' +
+        '<label style="display:block;margin-bottom:3px">จ่ายให้</label><input class="e-in" data-f="payee" maxlength="200" list="dl-payee" style="width:100%;box-sizing:border-box" value="' + esc(base.payee) + '">' + payeeList() +
         '<label style="display:block;margin:10px 0 3px">รายการ (บรรทัดแรก)</label><input class="e-in" data-f="text" maxlength="200" style="width:100%;box-sizing:border-box" value="' + esc(base.lines[0].t) + '">' +
         '<div class="e-muted e-small" style="margin-top:6px">ที่คีย์ตอนเบิก: ' + esc(t.Description) + ' · หมวด ' + esc(t.Category) + '<br>ค่าที่แก้จะจำไว้ในเครื่องนี้ พิมพ์ซ้ำครั้งหน้าใช้ค่าเดิม</div>' +
         '<div style="display:flex;gap:8px;justify-content:space-between;margin-top:14px;flex-wrap:wrap">' +

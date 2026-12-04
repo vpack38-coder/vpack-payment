@@ -69,6 +69,7 @@ create table if not exists pc_txns (
   "ClosedAt" text not null default '',
   "CancelledAt" text not null default ''
 );
+alter table pc_txns add column if not exists "Payee" text not null default '';  -- จ่ายให้ (ชื่อร้าน/บริษัทตามบิล) ใช้พิมพ์ในใบสำคัญจ่าย
 create index if not exists pc_txns_round on pc_txns("RoundId");
 
 create table if not exists pc_topups (
@@ -369,12 +370,13 @@ begin
   t."RequestedAmount" := pc_money(p->>'requestedAmount', case when reimb then 'ยอดตามบิล' else 'จำนวนเงินที่ขอ' end);
   t."Note" := pc_txt(p->>'note', 'หมายเหตุ', 500);
   t."Status" := 'รอจ่ายเงิน';
-  t."PayChannel" := ''; t."SettleChannel" := ''; t."DocStatus" := ''; t."VoucherNo" := ''; t."DocLocation" := '';
+  t."PayChannel" := ''; t."SettleChannel" := ''; t."DocStatus" := ''; t."VoucherNo" := ''; t."Payee" := ''; t."DocLocation" := '';
   if not (btrim(t."Category") = any(pc_categories())) then perform pc_err('หมวดค่าใช้จ่ายไม่ถูกต้อง'); end if;
   if reimb then
     if t."RequestDate" > pc_today() then perform pc_err('วันที่ในบิลต้องไม่เป็นวันในอนาคต'); end if;
     t."DocStatus" := pc_doc(p->>'docStatus', p->>'docOther');
     t."VoucherNo" := pc_code(p->>'voucherNo', 'เลขที่ใบเสร็จ');
+    t."Payee" := pc_txt(p->>'payee', 'จ่ายให้ (ชื่อตามบิล)', 200);
     t."DocLocation" := pc_txt(p->>'docLocation', 'ตำแหน่ง/หมายเหตุเอกสาร', 300);
     if pc_bool(p->>'payNow') then
       pd := pc_date(p->>'paidDate', 'วันที่คืนเงินให้พนักงาน');
@@ -481,7 +483,8 @@ begin
   end if;
   st := case when close_now then 'ปิดรายการแล้ว' else 'ส่งบิลแล้ว — รอตรวจ' end;
   update pc_txns set "ActualAmount" = actual, "ChangeReturned" = chg, "ExtraPaid" = extra, "ReceivedDate" = rd, "SettleChannel" = sch,
-    "DocStatus" = doc, "VoucherNo" = pc_code(p->>'voucherNo', 'เลขที่ใบเสร็จ'), "DocLocation" = pc_txt(p->>'docLocation', 'ตำแหน่ง/หมายเหตุเอกสาร', 300),
+    "DocStatus" = doc, "VoucherNo" = pc_code(p->>'voucherNo', 'เลขที่ใบเสร็จ'),
+    "Payee" = case when p ? 'payee' then pc_txt(p->>'payee', 'จ่ายให้ (ชื่อตามบิล)', 200) else "Payee" end, "DocLocation" = pc_txt(p->>'docLocation', 'ตำแหน่ง/หมายเหตุเอกสาร', 300),
     "Note" = pc_txt(p->>'note', 'หมายเหตุ', 500), "Difference" = diff, "DiffNote" = dnote, "Status" = st,
     "ClosedAt" = case when close_now then pc_now() else "ClosedAt" end, "UpdatedAt" = pc_now(), "UpdatedBy" = usr
   where "TxnId" = t."TxnId";
@@ -541,6 +544,7 @@ declare
 begin
   t := pc_get_txn(p->>'txnId'); n := t;
   if t."Status" = 'ยกเลิก' then perform pc_err('รายการที่ยกเลิกแล้วแก้ไขไม่ได้'); end if;
+  if p ? 'payee' then n."Payee" := pc_txt(p->>'payee', 'จ่ายให้ (ชื่อตามบิล)', 200); end if;
   if t."Status" in ('รอจ่ายเงิน', 'จ่ายเงินแล้ว — รอซื้อหรือรอส่งบิล') then
     n."RequestDate" := pc_date(p->>'requestDate', 'วันที่พนักงานแจ้งขอเบิก');
     n."Requester" := pc_req(p->>'requester', 'ชื่อพนักงานผู้ขอเบิก', 100);
@@ -579,13 +583,13 @@ begin
     n."VoucherNo" := pc_code(p->>'voucherNo', 'เลขที่ใบเสร็จ');
     n."DocLocation" := pc_txt(p->>'docLocation', 'ตำแหน่ง/หมายเหตุเอกสาร', 300);
   end if;
-  foreach k in array array['RequestDate','Requester','Description','Category','RequestedAmount','Note','DocStatus','VoucherNo','DocLocation','PayChannel','PaidAmount','PaidDate'] loop
+  foreach k in array array['RequestDate','Requester','Description','Category','RequestedAmount','Note','DocStatus','VoucherNo','Payee','DocLocation','PayChannel','PaidAmount','PaidDate'] loop
     ov := to_jsonb(t) ->> k; nv := to_jsonb(n) ->> k;
     if (to_jsonb(t) -> k) is distinct from (to_jsonb(n) -> k) then changes := changes || jsonb_build_object(k, jsonb_build_object('from', ov, 'to', nv)); end if;
   end loop;
   if changes = '{}'::jsonb then perform pc_err('ไม่มีข้อมูลที่เปลี่ยนแปลง'); end if;
   update pc_txns set "RequestDate" = n."RequestDate", "Requester" = n."Requester", "Description" = n."Description", "Category" = n."Category",
-    "RequestedAmount" = n."RequestedAmount", "Note" = n."Note", "DocStatus" = n."DocStatus", "VoucherNo" = n."VoucherNo",
+    "RequestedAmount" = n."RequestedAmount", "Note" = n."Note", "DocStatus" = n."DocStatus", "VoucherNo" = n."VoucherNo", "Payee" = n."Payee",
     "DocLocation" = n."DocLocation", "PayChannel" = n."PayChannel", "PaidAmount" = n."PaidAmount", "PaidDate" = n."PaidDate",
     "UpdatedAt" = pc_now(), "UpdatedBy" = usr
   where "TxnId" = t."TxnId";

@@ -524,6 +524,7 @@
         <div class="fg reimb-only hidden"><label>สถานะเอกสาร *</label><select name="docStatus" id="new-doc"></select></div>
         <div class="fg reimb-only docother hidden"><label>ระบุสถานะเอกสาร *</label><input type="text" name="docOther" maxlength="100"></div>
         <div class="fg reimb-only hidden"><label>เลขที่ใบเสร็จ (ถ้ามี)</label><input type="text" name="voucherNo" maxlength="50"></div>
+        <div class="fg reimb-only hidden"><label>จ่ายให้ (ชื่อร้าน/บริษัทตามบิล)</label><input type="text" name="payee" maxlength="200" list="dl-payee"></div>
         <div class="fg reimb-only hidden"><label>ตำแหน่ง/หมายเหตุเอกสารฉบับจริง</label><input type="text" name="docLocation" maxlength="300"></div>
         <div class="fg full"><label class="chk"><input type="checkbox" name="payNow" id="new-paynow"> <span id="lbl-paynow">จ่ายเงินให้พนักงานแล้ว (บันทึกการจ่ายพร้อมกัน)</span></label></div>
         <div class="fg paynow adv-only hidden"><label>จำนวนเงินที่จ่ายจริง (บาท) *</label><input type="number" name="paidAmount" step="0.01" min="0.01" inputmode="decimal"></div>
@@ -1814,6 +1815,7 @@
       fg('สถานะเอกสาร *', docSelect(t.DocStatus)) +
       '<div class="fg docother hidden"><label>ระบุสถานะเอกสาร *</label>' + inText('docOther', docOtherValue(t.DocStatus), 100) + '</div>' +
       fg('เลขที่ใบเสร็จ (ถ้ามี)', inText('voucherNo', t.VoucherNo, 50)) +
+      fg('จ่ายให้ (ชื่อร้าน/บริษัทตามบิล)', inText('payee', t.Payee, 200) + payeeList()) +
       fg('ตำแหน่ง/หมายเหตุเอกสารฉบับจริง', inText('docLocation', t.DocLocation, 300)) +
       fg('หมายเหตุเพิ่มเติม', inText('note', t.Note, 500), true) +
       '<div class="fg full"><label class="chk"><input type="checkbox" name="closeNow"> ตรวจแล้ว — ปิดรายการทันที</label></div>',
@@ -1824,7 +1826,7 @@
         if (d.closeNow && d.docStatus !== 'ครบแล้ว' && !confirm('เอกสารยังไม่ครบ (' + d.docStatus + ')\nต้องการปิดรายการเลยหรือไม่?')) return;
         var res = await call('recordBill', {
           txnId: t.TxnId, actualAmount: d.actualAmount, changeReturned: d.changeReturned, extraPaid: d.extraPaid,
-          receivedDate: d.receivedDate, docStatus: d.docStatus, docOther: d.docOther, voucherNo: d.voucherNo,
+          receivedDate: d.receivedDate, docStatus: d.docStatus, docOther: d.docOther, voucherNo: d.voucherNo, payee: d.payee,
           docLocation: d.docLocation, diffNote: d.diffNote, note: d.note, closeNow: d.closeNow, settleChannel: d.settleChannel, clientRequestId: reqId
         });
         toast(t.TxnId + ' — ' + res.status);
@@ -1909,6 +1911,7 @@
         fg('หมายเหตุ', inText('note', t.Note, 500), true) +
         '<div class="fg full muted small">ยอดเงินของรายการที่ส่งบิลแล้ว ให้แก้ด้วยปุ่ม "แก้บิล" (ทำได้ก่อนปิดรายการ)</div>';
     }
+    html += fg('จ่ายให้ (ชื่อร้าน/บริษัทตามบิล) — ใช้พิมพ์ในใบสำคัญจ่าย', inText('payee', t.Payee, 200) + payeeList(), true);
     var form = openModal((early ? 'แก้ไขรายการ — ' : 'แก้ไขข้อมูลเอกสาร — ') + t.TxnId, html, async function (d) {
       if (early && num(d.requestedAmount) <= 0) throw new Error('จำนวนเงินที่ขอต้องมากกว่า 0');
       d.txnId = t.TxnId; d.clientRequestId = reqId;
@@ -2745,6 +2748,13 @@
     return '<button type="button" class="e-act tone-' + TONE[key] + '" data-e="' + key + '"><span class="e-ico">' + ico + '</span><span><span class="e-act-t">' + t + '</span><br><span class="e-act-s">' + esc(sub) + '</span></span></button>';
   }
   function lineTag(t) { return t.Source === 'line' ? '<span class="e-line-tag">📲 ขอผ่าน LINE</span> ' : ''; }
+  /** รายชื่อ "จ่ายให้" ที่เคยใช้ (ช่วยพิมพ์ไม่ต้องพิมพ์ใหม่) */
+  function payeeList() {
+    var old = document.getElementById('dl-payee'); if (old) old.remove();
+    var seen = {}, out = [];
+    Object.keys(S.txnMap || {}).map(function (k) { return S.txnMap[k]; }).forEach(function (t) { var v = String(t.Payee || '').trim(); if (v && !seen[v]) { seen[v] = 1; out.push(v); } });
+    return '<datalist id="dl-payee">' + out.slice(0, 200).map(function (v) { return '<option value="' + esc(v) + '">'; }).join('') + '</datalist>';
+  }
   function deliveryCat() {
     var cs = S.settings.categories || [];
     return cs.filter(function (c) { return c === 'ค่ารถส่งงาน'; })[0] || cs.filter(function (c) { return /ส่งงาน/.test(c); })[0] || '';
@@ -2934,7 +2944,8 @@
   }
   function fDocs(s) {
     var opts = [['ครบแล้ว', 'ครบแล้ว ✓'], ['ขาดใบเสร็จ', 'ไม่มีใบเสร็จ'], ['รอลงนาม', 'รอเซ็นชื่อ'], ['อื่น ๆ', 'อื่น ๆ']];
-    return fRow('เอกสาร/ใบเสร็จครบไหม?', '<div class="e-opts">' + opts.map(function (o) {
+    return fRow('จ่ายให้ใคร (ชื่อร้าน/บริษัทตามบิล) <span class="e-muted e-small">— ใช้พิมพ์ในใบสำคัญจ่าย ถ้าว่างจะใช้ชื่อคนเบิก</span>', '<input class="e-in" id="e-payee" maxlength="200" list="dl-payee" placeholder="เช่น ทางพิเศษแห่งประเทศไทย, ไปรษณีย์ไทย" value="' + esc(s.payee || '') + '">' + payeeList()) +
+      fRow('เอกสาร/ใบเสร็จครบไหม?', '<div class="e-opts">' + opts.map(function (o) {
       return '<button type="button" class="e-opt' + (s.docStatus === o[0] ? ' sel' : '') + '" data-e="doc" data-v="' + o[0] + '">' + o[1] + '</button>';
     }).join('') + '</div>' +
       '<div id="e-docother" class="' + (s.docStatus === 'อื่น ๆ' ? '' : 'hidden') + '" style="margin-top:8px"><input class="e-in e-in-sm" id="e-doco" maxlength="100" placeholder="อธิบายสั้น ๆ" value="' + esc(s.docOther || '') + '"></div>') +
@@ -2944,7 +2955,7 @@
   }
   function readDocs(s) {
     if (!s.docStatus) return 'กรุณาแตะเลือกว่าเอกสารครบไหม';
-    s.docOther = val('e-doco'); s.docLocation = val('e-loc'); s.voucherNo = val('e-vno');
+    s.docOther = val('e-doco'); s.docLocation = val('e-loc'); s.voucherNo = val('e-vno'); s.payee = val('e-payee');
     if (s.docStatus === 'อื่น ๆ' && !s.docOther) return 'กรุณาอธิบายสถานะเอกสาร';
     return null;
   }
@@ -3065,7 +3076,7 @@
         confirm: function (s) { return 'ยืนยันบันทึก?\n\n' + s.requester + ' จ่ายไปก่อน ' + money(s.amount) + ' บาท\nค่า: ' + s.description + '\n' + (s.given ? 'คืนเงินให้แล้ว' : 'ยังไม่ได้คืนเงิน'); },
         save: async function (s) {
           var r = await call('createTransaction', { txnType: 'reimburse', requestDate: s.date, requester: s.requester, description: s.description, category: s.category,
-            requestedAmount: s.amount, docStatus: s.docStatus, docOther: s.docOther, voucherNo: s.voucherNo, docLocation: s.docLocation,
+            requestedAmount: s.amount, docStatus: s.docStatus, docOther: s.docOther, voucherNo: s.voucherNo, payee: s.payee, docLocation: s.docLocation,
             payNow: !!s.given, paidDate: S.today, payChannel: s.channel || CH_CASH, clientRequestId: s.rid });
           easyDone('บันทึกแล้ว เลขที่ ' + esc(r.txnId) + (s.given ? '' : '<br><span class="e-muted">เมื่อคืนเงินแล้ว กดปุ่ม "คืนเงินแล้ว" ที่หน้าแรก</span>'), '', r.txnId);
         }
@@ -3241,11 +3252,11 @@
       save: async function (s) {
         var closeNow = calc(s) === 0 && s.docStatus === 'ครบแล้ว';
         await call('recordBill', { txnId: t.TxnId, actualAmount: s.actual, changeReturned: s.change, extraPaid: s.extra, receivedDate: s.date,
-          docStatus: s.docStatus, docOther: s.docOther, voucherNo: s.voucherNo, docLocation: s.docLocation, diffNote: s.diffNote || '', note: t.Note || '',
+          docStatus: s.docStatus, docOther: s.docOther, voucherNo: s.voucherNo, payee: s.payee, docLocation: s.docLocation, diffNote: s.diffNote || '', note: t.Note || '',
           settleChannel: s.channel || chOf(t.PayChannel), closeNow: closeNow, clientRequestId: s.rid });
         easyDone(closeNow ? 'บันทึกแล้ว ปิดรายการเรียบร้อย' : 'บันทึกแล้ว<br><span class="e-muted">รายการนี้รอผู้ดูแลระบบตรวจอีกครั้ง</span>', '', t.TxnId);
       }
-    }, { rid: rid(), channel: chOf(t.PayChannel) });
+    }, { rid: rid(), channel: chOf(t.PayChannel), payee: t.Payee || '' });
   }
 
   function payForm(t, reimb) {
@@ -3548,7 +3559,7 @@ function printVouchers(list, mode){
     var bank = chOf(t.PayChannel) === CH_BANK;
     lines[4] = { t: bank ? 'เงินโอน (บัญชีผู้ดูแลเงินสดย่อย)' : 'เงินสด', a: '', dr: '', cr: round2(amount) };
     return {
-      no: '', date: date, payee: String(t.Requester || '').trim(), lines: lines, method: bank ? 'โอน' : 'เงินสด', bank: '', chk: '', chkDate: '',
+      no: '', date: date, payee: String(t.Payee || '').trim() || String(t.Requester || '').trim(), lines: lines, method: bank ? 'โอน' : 'เงินสด', bank: '', chk: '', chkDate: '',
       receipt: rcpt, net: round2(amount), rows: null,
       refText: 'อ้างอิงเงินสดย่อย : ' + t.TxnId + (reimb ? ' (เบิกคืน)' : (hasActual ? '' : ' (ทดรองจ่าย รอบิล)'))
     };

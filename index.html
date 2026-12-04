@@ -495,7 +495,7 @@
         <div class="fg"><label>สถานะเอกสาร</label><select name="docStatus" id="flt-doc"></select></div>
         <div class="fg"><label>ประเภท</label><select name="txnType"><option value="">ทั้งหมด</option><option value="advance">ทดรองจ่าย</option><option value="reimburse">สำรองจ่าย (เบิกคืน)</option></select></div>
         <div class="fg"><label>เลขที่รายการ</label><input type="text" name="txnId" maxlength="20"></div>
-        <div class="fg"><label>เลขที่ใบสำคัญจ่าย</label><input type="text" name="voucherNo" maxlength="50"></div>
+        <div class="fg"><label>เลขที่ใบเสร็จ</label><input type="text" name="voucherNo" maxlength="50"></div>
         <div class="fg btns">
           <button type="submit" class="btn pri">ค้นหา</button>
           <button type="button" class="btn" id="btn-filter-clear">ล้าง</button>
@@ -523,7 +523,7 @@
         <div class="fg full"><label>หมายเหตุ</label><input type="text" name="note" maxlength="500"></div>
         <div class="fg reimb-only hidden"><label>สถานะเอกสาร *</label><select name="docStatus" id="new-doc"></select></div>
         <div class="fg reimb-only docother hidden"><label>ระบุสถานะเอกสาร *</label><input type="text" name="docOther" maxlength="100"></div>
-        <div class="fg reimb-only hidden"><label>เลขที่ใบสำคัญจ่าย (ถ้ามี)</label><input type="text" name="voucherNo" maxlength="50"></div>
+        <div class="fg reimb-only hidden"><label>เลขที่ใบเสร็จ (ถ้ามี)</label><input type="text" name="voucherNo" maxlength="50"></div>
         <div class="fg reimb-only hidden"><label>ตำแหน่ง/หมายเหตุเอกสารฉบับจริง</label><input type="text" name="docLocation" maxlength="300"></div>
         <div class="fg full"><label class="chk"><input type="checkbox" name="payNow" id="new-paynow"> <span id="lbl-paynow">จ่ายเงินให้พนักงานแล้ว (บันทึกการจ่ายพร้อมกัน)</span></label></div>
         <div class="fg paynow adv-only hidden"><label>จำนวนเงินที่จ่ายจริง (บาท) *</label><input type="number" name="paidAmount" step="0.01" min="0.01" inputmode="decimal"></div>
@@ -1601,7 +1601,7 @@
       (compact ? '' : '<th>หมวด</th>') +
       '<th class="r">ขอ</th><th class="r">จ่าย</th>' + (compact ? '<th>วันจ่าย</th>' : '') +
       '<th class="r">ใช้จริง</th><th class="r">ทอน</th>' + (compact ? '<th class="r">ค้างเคลียร์</th>' : '<th class="r">ส่วนต่าง</th>') +
-      '<th>สถานะ</th><th>เอกสาร</th>' + (compact ? '' : '<th>ใบสำคัญ</th>') + '<th>จัดการ</th></tr></thead>';
+      '<th>สถานะ</th><th>เอกสาร</th>' + (compact ? '' : '<th>เลขที่ใบเสร็จ</th>') + '<th>จัดการ</th></tr></thead>';
   }
   function txnRow(t, compact) {
     var ds = daysSince(t.PaidDate);
@@ -1628,16 +1628,19 @@
     return !!S.user && list.indexOf(S.user) >= 0;
   }
   function roundOpen(id) { return S.rounds.some(function (r) { return r.RoundId === id && r.Status === 'เปิดอยู่'; }); }
+  /** ลบได้: ผู้ดูแลระบบลบได้ทุกอย่าง · ผู้ดูแลเงินลบรายการเบิก/เงินเข้า/การนับเงิน ในรอบที่ยังเปิดอยู่ */
+  function canDel(kind) { return isAdmin() || kind === 'txn' || kind === 'topup' || kind === 'count'; }
   async function delRecord(kind, id, label, btn) {
-    var reason = prompt('ลบ' + label + ' ' + id + '\n\nข้อมูลจะถูกลบออกจากระบบ (เก็บสำเนาไว้ในหน้าประวัติ)\nกรุณาใส่เหตุผลที่ลบ:');
-    if (reason === null) return;
-    if (reason.trim().length < 3) { toast('กรุณาระบุเหตุผลที่ลบให้ชัดเจน', 'err'); return; }
-    if (!confirm('ยืนยันลบ' + label + ' ' + id + ' ?\nลบแล้วยอดเงินจะคำนวณใหม่ทันที')) return;
+    var reason = await uiPrompt('🗑 ลบ' + label + ' ' + id + '\n\nใช้กรณีบันทึกซ้ำ / บันทึกผิด · ลบแล้วยอดเงินคำนวณใหม่ทันที\n(ระบบเก็บสำเนาไว้ในหน้าประวัติ)', 'เหตุผลที่ลบ เช่น บันทึกซ้ำกับ PE6912-003', 'ลบรายการนี้');
+    if (reason === null) return false;
+    var ok = false;
     await run(btn, async function () {
-      await call('deleteRecord', { kind: kind, id: id, reason: reason.trim(), clientRequestId: rid() });
+      await call('deleteRecord', { kind: kind, id: id, reason: reason, clientRequestId: rid() });
+      ok = true;
       toast('ลบ' + label + ' ' + id + ' แล้ว');
       closeModal(); afterChange();
     });
+    return ok;
   }
   function abtn(act, label, cls) { return '<button type="button" class="btn xs ' + (cls || '') + '" data-act="' + act + '">' + label + '</button> '; }
   function actionButtons(t) {
@@ -1647,7 +1650,7 @@
     else if (t.Status === st.BILLED) b += abtn('close', 'ปิดรายการ', 'pri') + abtn('bill', 'แก้บิล') + abtn('edit', 'แก้ไข');
     else if (t.Status === st.CLOSED) b += abtn('edit', 'แก้เอกสาร');
     if (t.Status !== st.CANCELLED && (t.Status !== st.PENDING || t.TxnType === 'สำรองจ่าย (เบิกคืน)')) b += abtn('voucher', '🖨 ใบสำคัญ');
-    if (isAdmin() && roundOpen(t.RoundId)) b += abtn('del-txn', '🗑 ลบ', 'danger');
+    if (canDel('txn') && roundOpen(t.RoundId)) b += abtn('del-txn', '🗑 ลบ', 'danger');
     return b;
   }
 
@@ -1810,7 +1813,7 @@
       fg('หมายเหตุอธิบายส่วนต่าง <span id="diffreq" class="neg hidden">* (จำเป็น)</span>', inArea('diffNote', t.DiffNote, 500), true) +
       fg('สถานะเอกสาร *', docSelect(t.DocStatus)) +
       '<div class="fg docother hidden"><label>ระบุสถานะเอกสาร *</label>' + inText('docOther', docOtherValue(t.DocStatus), 100) + '</div>' +
-      fg('เลขที่ใบสำคัญจ่ายเงินสดย่อย (ถ้ามี)', inText('voucherNo', t.VoucherNo, 50)) +
+      fg('เลขที่ใบเสร็จ (ถ้ามี)', inText('voucherNo', t.VoucherNo, 50)) +
       fg('ตำแหน่ง/หมายเหตุเอกสารฉบับจริง', inText('docLocation', t.DocLocation, 300)) +
       fg('หมายเหตุเพิ่มเติม', inText('note', t.Note, 500), true) +
       '<div class="fg full"><label class="chk"><input type="checkbox" name="closeNow"> ตรวจแล้ว — ปิดรายการทันที</label></div>',
@@ -1890,7 +1893,7 @@
       if (t.Status === st.PENDING && t.TxnType === 'สำรองจ่าย (เบิกคืน)') {
         html += fg('สถานะเอกสาร *', docSelect(t.DocStatus)) +
           '<div class="fg docother hidden"><label>ระบุสถานะเอกสาร *</label>' + inText('docOther', docOtherValue(t.DocStatus), 100) + '</div>' +
-          fg('เลขที่ใบสำคัญจ่าย', inText('voucherNo', t.VoucherNo, 50)) +
+          fg('เลขที่ใบเสร็จ', inText('voucherNo', t.VoucherNo, 50)) +
           fg('ตำแหน่ง/หมายเหตุเอกสารฉบับจริง', inText('docLocation', t.DocLocation, 300));
       }
       if (t.Status === st.PAID) {
@@ -1901,7 +1904,7 @@
         fg('หมวด *', catSelect(t.Category)) +
         fg('สถานะเอกสาร *', docSelect(t.DocStatus)) +
         '<div class="fg docother hidden"><label>ระบุสถานะเอกสาร *</label>' + inText('docOther', docOtherValue(t.DocStatus), 100) + '</div>' +
-        fg('เลขที่ใบสำคัญจ่าย', inText('voucherNo', t.VoucherNo, 50)) +
+        fg('เลขที่ใบเสร็จ', inText('voucherNo', t.VoucherNo, 50)) +
         fg('ตำแหน่ง/หมายเหตุเอกสารฉบับจริง', inText('docLocation', t.DocLocation, 300), true) +
         fg('หมายเหตุ', inText('note', t.Note, 500), true) +
         '<div class="fg full muted small">ยอดเงินของรายการที่ส่งบิลแล้ว ให้แก้ด้วยปุ่ม "แก้บิล" (ทำได้ก่อนปิดรายการ)</div>';
@@ -1936,7 +1939,7 @@
       ['วันที่จ่ายเงิน', thDate(t.PaidDate)], ['จ่ายเพิ่ม', money(t.ExtraPaid)], ['ยอดใช้จริงตามบิล', money(t.ActualAmount)],
       ['เงินทอนที่คืน', money(t.ChangeReturned)], ['วันที่รับบิล/เงินทอน', thDate(t.ReceivedDate)],
       ['ส่วนต่าง', diffCell(t)], ['หมายเหตุส่วนต่าง', esc(t.DiffNote) || '-'], ['ค้างเคลียร์', t.Outstanding ? money(t.Outstanding) : '-'],
-      ['สถานะเอกสาร', docBadge(t.DocStatus)], ['เลขที่ใบสำคัญจ่าย', esc(t.VoucherNo) || '-'], ['ตำแหน่งเอกสาร', esc(t.DocLocation) || '-'],
+      ['สถานะเอกสาร', docBadge(t.DocStatus)], ['เลขที่ใบเสร็จ', esc(t.VoucherNo) || '-'], ['ตำแหน่งเอกสาร', esc(t.DocLocation) || '-'],
       ['หมายเหตุ', esc(t.Note) || '-'], ['เหตุผลยกเลิก', esc(t.CancelReason) || '-'],
       ['สร้างเมื่อ', thDate(t.CreatedAt) + ' โดย ' + esc(t.CreatedBy)], ['แก้ไขล่าสุด', thDate(t.UpdatedAt) + ' โดย ' + esc(t.UpdatedBy)]
     ];
@@ -2143,11 +2146,11 @@
 
       html += '<div class="cols2"><div><h3>เงินเข้ากองกลางในรอบนี้</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>เลขที่</th><th>วันที่</th><th class="r">จำนวนเงิน</th><th>เข้าทาง</th><th>มาจาก</th><th>หมายเหตุ</th></tr></thead><tbody>' +
         (d.topups.length ? d.topups.map(function (t) {
-          return '<tr data-id="' + esc(t.TopupId) + '"><td>' + esc(t.TopupId) + '</td><td>' + thDate(t.TopupDate) + '</td><td class="r">' + money(t.Amount) + '</td><td>' + esc(chOf(t.Channel)) + '</td><td>' + esc(t.Source || 'เบิกจากบริษัท') + (t.SourceDetail ? ' — ' + esc(t.SourceDetail) : '') + '</td><td>' + esc(t.Note) + (isAdmin() ? ' ' + abtn('del-topup', '🗑', 'danger') : '') + '</td></tr>';
+          return '<tr data-id="' + esc(t.TopupId) + '"><td>' + esc(t.TopupId) + '</td><td>' + thDate(t.TopupDate) + '</td><td class="r">' + money(t.Amount) + '</td><td>' + esc(chOf(t.Channel)) + '</td><td>' + esc(t.Source || 'เบิกจากบริษัท') + (t.SourceDetail ? ' — ' + esc(t.SourceDetail) : '') + '</td><td>' + esc(t.Note) + (canDel('topup') && roundOpen(t.RoundId) ? ' ' + abtn('del-topup', '🗑', 'danger') : '') + '</td></tr>';
         }).join('') : '<tr><td colspan="6" class="muted">ยังไม่มี</td></tr>') + '</tbody></table></div></div>';
       html += '<div><h3>การนับเงินสดในรอบนี้</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>เลขที่</th><th>วันที่นับ</th><th class="r">นับได้</th><th class="r">ตามระบบ</th><th class="r">ส่วนต่าง</th><th>หมายเหตุ</th></tr></thead><tbody>' +
         (d.counts.length ? d.counts.map(function (c) {
-          return '<tr data-id="' + esc(c.CountId) + '"><td>' + esc(c.CountId) + '</td><td>' + thDate(c.CountDate) + '</td><td class="r">' + money(c.CountedAmount) + '</td><td class="r">' + money(c.SystemBalance) + '</td><td class="r ' + (Number(c.Difference) ? 'neg' : 'pos') + '">' + money(c.Difference) + '</td><td>' + esc(c.Note) + (isAdmin() ? ' ' + abtn('del-count', '🗑', 'danger') : '') + '</td></tr>';
+          return '<tr data-id="' + esc(c.CountId) + '"><td>' + esc(c.CountId) + '</td><td>' + thDate(c.CountDate) + '</td><td class="r">' + money(c.CountedAmount) + '</td><td class="r">' + money(c.SystemBalance) + '</td><td class="r ' + (Number(c.Difference) ? 'neg' : 'pos') + '">' + money(c.Difference) + '</td><td>' + esc(c.Note) + (canDel('count') && roundOpen(c.RoundId) ? ' ' + abtn('del-count', '🗑', 'danger') : '') + '</td></tr>';
         }).join('') : '<tr><td colspan="6" class="muted">ยังไม่มี</td></tr>') + '</tbody></table></div></div></div>';
     } else {
       var lc = d.lastClosed;
@@ -2492,7 +2495,7 @@
     sumRows.push([], ['ข้อสังเกต']);
     (r.warnings || []).forEach(function (w) { sumRows.push([w]); });
     add('สรุปยอด', head.concat(sumRows), [1], [52, 16]);
-    add('รายการใช้จ่าย', head.concat([['#', 'วันที่จ่าย', 'เลขที่', 'ผู้ขอเบิก', 'ประเภท', 'รายละเอียด', 'หมวด', 'จ่ายเป็น', 'จ่าย', 'ใช้จริง', 'ทอน', 'เอกสาร', 'เลขที่ใบสำคัญ', 'สถานะ']]).concat(
+    add('รายการใช้จ่าย', head.concat([['#', 'วันที่จ่าย', 'เลขที่', 'ผู้ขอเบิก', 'ประเภท', 'รายละเอียด', 'หมวด', 'จ่ายเป็น', 'จ่าย', 'ใช้จริง', 'ทอน', 'เอกสาร', 'เลขที่ใบเสร็จ', 'สถานะ']]).concat(
       r.items.map(function (t, i) { return [i + 1, thDate(t.PaidDate), t.TxnId, t.Requester, t.TxnType || 'ทดรองจ่าย', t.Description, t.Category, chOf(t.PayChannel), n(t.TotalPaid), n(t.ActualAmount), n(t.ChangeReturned), t.DocStatus || '', t.VoucherNo || '', t.Status]; })).concat(
       [['', '', '', '', '', '', '', 'รวม', n(r.totals.paid), n(r.totals.actual), n(r.totals.change)]]), [8, 9, 10], [5, 12, 11, 14, 16, 34, 16, 9, 12, 12, 10, 12, 14, 26]);
     add('เงินเข้ากองกลาง', head.concat([['วันที่', 'เลขที่', 'มาจาก', 'รายละเอียด (ลูกค้า/เลขที่บิล)', 'เข้าทาง', 'จำนวนเงิน', 'หมายเหตุ']]).concat(
@@ -2771,6 +2774,27 @@
     s.overAsk = (mx && s.amount > mx && !s.overOk) ? 'ยอด ' + money(s.amount) + ' บาท เกินวงเงินต่อครั้ง (' + money(mx) + ' บาท)\n\nตามระเบียบ ยอดใหญ่ต้องทำใบตั้งเบิกส่งเจ้านาย\nได้รับอนุมัติให้จ่ายจากเงินสดย่อยแล้วใช่ไหม?' : '';
     return null;
   }
+  /** กล่องใส่ข้อความในหน้าเว็บ (แทน prompt) — คืนข้อความ หรือ null ถ้ายกเลิก */
+  function uiPrompt(msg, placeholder, okLabel) {
+    return new Promise(function (resolve) {
+      var bg = document.createElement('div');
+      bg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:9999;display:flex;align-items:center;justify-content:center';
+      bg.innerHTML = '<div style="background:#fff;border-radius:10px;padding:18px 20px;max-width:460px;width:92%;box-shadow:0 8px 30px rgba(0,0,0,.25);font-size:15px">' +
+        '<div style="white-space:pre-line;line-height:1.6">' + esc(msg) + '</div>' +
+        '<input class="e-in" data-in maxlength="500" placeholder="' + esc(placeholder || '') + '" style="width:100%;margin-top:12px;box-sizing:border-box">' +
+        '<div data-err style="color:#c0392b;font-size:13px;min-height:18px;margin-top:4px"></div>' +
+        '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">' +
+        '<button type="button" class="ebtn" data-x="0">ยกเลิก</button><button type="button" class="ebtn ebtn-pri" data-x="1" style="--t:#c0392b">' + esc(okLabel || 'ตกลง') + '</button></div></div>';
+      var inp = bg.querySelector('[data-in]');
+      var done = function (v) { document.removeEventListener('keydown', key, true); bg.remove(); resolve(v); };
+      var submit = function () { var v = inp.value.trim(); if (v.length < 3) { bg.querySelector('[data-err]').textContent = 'กรุณาใส่เหตุผลให้ชัดเจน (อย่างน้อย 3 ตัวอักษร)'; inp.focus(); return; } done(v); };
+      var key = function (e) { if (e.key === 'Escape') { e.stopPropagation(); done(null); } if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); submit(); } };
+      bg.addEventListener('click', function (e) { var b = e.target.closest('[data-x]'); if (b) { if (b.getAttribute('data-x') === '1') submit(); else done(null); } });
+      document.addEventListener('keydown', key, true);
+      document.body.appendChild(bg);
+      setTimeout(function () { inp.focus(); }, 30);
+    });
+  }
   /** กล่องยืนยันในหน้าเว็บ (ไม่ใช้ confirm ของ browser ที่อาจถูกปิดไว้) */
   function uiConfirm(msg, okLabel) {
     return new Promise(function (resolve) {
@@ -2916,7 +2940,7 @@
       '<div id="e-docother" class="' + (s.docStatus === 'อื่น ๆ' ? '' : 'hidden') + '" style="margin-top:8px"><input class="e-in e-in-sm" id="e-doco" maxlength="100" placeholder="อธิบายสั้น ๆ" value="' + esc(s.docOther || '') + '"></div>') +
       '<div class="e-two">' +
       fRow('เก็บบิลไว้ที่ไหน <span class="e-muted e-small">(ไม่ใส่ก็ได้)</span>', '<input class="e-in e-in-sm" id="e-loc" maxlength="300" placeholder="เช่น แฟ้มเงินสดย่อย" value="' + esc(s.docLocation || '') + '">') +
-      fRow('เลขที่ใบสำคัญจ่าย <span class="e-muted e-small">(ไม่ใส่ก็ได้)</span>', '<input class="e-in e-in-sm" id="e-vno" maxlength="50" value="' + esc(s.voucherNo || '') + '">') + '</div>';
+      fRow('เลขที่ใบเสร็จ <span class="e-muted e-small">(ถ้ามี)</span>', '<input class="e-in e-in-sm" id="e-vno" maxlength="50" placeholder="เช่น เลขใบเสร็จไปรษณีย์" value="' + esc(s.voucherNo || '') + '">') + '</div>';
   }
   function readDocs(s) {
     if (!s.docStatus) return 'กรุณาแตะเลือกว่าเอกสารครบไหม';
@@ -3276,6 +3300,7 @@
       if (a === 'orient') { setOrient(v); $$('[data-e=orient]').forEach(function (x) { x.classList.toggle('sel', x === b); }); return; }
       if (a === 'policy') { var pb = $('#e-policy-body'); if (pb) pb.classList.toggle('hidden'); return; }
       if (a === 'voucher') { printVoucherById(v); return; }
+      if (a === 'deltxn') { delRecord('txn', v, 'รายการเบิก', b).then(function (ok) { if (ok) setTimeout(easyDash, 400); }); return; }
       if (a === 'fill') { var n = $('#e-name'); if (n) { n.value = v; E.dirty = true; wErr(''); } return; }
       if (a === 'cat') { E.state.category = v; $$('[data-e=cat]').forEach(function (x) { x.classList.toggle('sel', x === b); }); E.dirty = true; wErr(''); return; }
       if (a === 'doc') {
@@ -3518,12 +3543,14 @@ function printVouchers(list, mode){
     } else {
       lines[0] = { t: 'เงินทดรองจ่าย — ' + t.Description, a: '', dr: round2(amount), cr: '' };
     }
+    var rcpt = String(t.VoucherNo || '').trim();
+    if (rcpt) lines[3] = { t: 'ใบเสร็จเลขที่ ' + rcpt, a: '', dr: '', cr: '' };
     var bank = chOf(t.PayChannel) === CH_BANK;
     lines[4] = { t: bank ? 'เงินโอน (บัญชีผู้ดูแลเงินสดย่อย)' : 'เงินสด', a: '', dr: '', cr: round2(amount) };
     return {
       no: '', date: date, payee: String(t.Requester || '').trim(), lines: lines, method: bank ? 'โอน' : 'เงินสด', bank: '', chk: '', chkDate: '',
-      receipt: '', net: round2(amount), rows: null,
-      refText: 'อ้างอิงเงินสดย่อย : ' + t.TxnId + (t.VoucherNo ? ' · ' + t.VoucherNo : '') + (reimb ? ' (เบิกคืน)' : (hasActual ? '' : ' (ทดรองจ่าย รอบิล)'))
+      receipt: rcpt, net: round2(amount), rows: null,
+      refText: 'อ้างอิงเงินสดย่อย : ' + t.TxnId + (reimb ? ' (เบิกคืน)' : (hasActual ? '' : ' (ทดรองจ่าย รอบิล)'))
     };
   }
   function printVoucher(t) {
@@ -3631,13 +3658,15 @@ function printVouchers(list, mode){
       return '<div class="e-bar-row"><span class="e-bar-l">' + esc(n) + '</span><span class="e-bar"><span class="e-bar-f c' + ((i + 3) % 6) + '" style="width:' + w + '%"></span></span><span class="e-bar-v">' + byPerson[n] + ' ครั้ง</span></div>';
     }).join('') : '<div class="e-muted">ยังไม่มีรายการ</div>') + '</div>';
     html += '</div>';
-    html += '<div class="e-panel"><div class="e-panel-t">รายการล่าสุด</div><table class="e-recent"><thead><tr><th>วันที่</th><th>ใคร</th><th>ซื้ออะไร</th><th class="r">บาท</th><th>สถานะ</th><th></th></tr></thead><tbody>' +
+    html += '<div class="e-panel"><div class="e-panel-t">รายการล่าสุด</div><table class="e-recent"><thead><tr><th>เลขที่</th><th>วันที่</th><th>ใคร</th><th>ซื้ออะไร</th><th class="r">บาท</th><th>สถานะ</th><th></th></tr></thead><tbody>' +
       (rows.length ? rows.slice(0, 12).map(function (t) {
         var fs = friendlyStatus(t), amt = t.ActualAmount !== '' ? t.ActualAmount : (t.PaidAmount !== '' ? t.TotalPaid : t.RequestedAmount);
         var canPrint = t.Status !== st.CANCELLED && (t.Status !== st.PENDING || isReimbT(t));
-        return '<tr><td class="nowrap">' + thDate(t.PaidDate || t.RequestDate) + '</td><td>' + esc(t.Requester) + '</td><td>' + esc(t.Description) + '</td><td class="r">' + money(amt) + '</td>' +
-          '<td><span class="e-pill tone-' + fs[1] + '">' + fs[0] + '</span></td><td>' + (canPrint ? '<button type="button" class="e-mini" data-e="voucher" data-v="' + esc(t.TxnId) + '" title="พิมพ์ใบสำคัญจ่าย">🖨</button>' : '') + '</td></tr>';
-      }).join('') : '<tr><td colspan="6" class="e-muted">ยังไม่มีรายการ</td></tr>') + '</tbody></table></div>';
+        return '<tr><td class="nowrap e-small">' + esc(t.TxnId) + '</td><td class="nowrap">' + thDate(t.PaidDate || t.RequestDate) + '</td><td>' + esc(t.Requester) + '</td><td>' + esc(t.Description) + '</td><td class="r">' + money(amt) + '</td>' +
+          '<td><span class="e-pill tone-' + fs[1] + '">' + fs[0] + '</span></td><td class="nowrap">' + (canPrint ? '<button type="button" class="e-mini" data-e="voucher" data-v="' + esc(t.TxnId) + '" title="พิมพ์ใบสำคัญจ่าย">🖨</button>' : '') +
+            (canDel('txn') && roundOpen(t.RoundId) ? ' <button type="button" class="e-mini" data-e="deltxn" data-v="' + esc(t.TxnId) + '" title="ลบรายการนี้ (บันทึกซ้ำ / บันทึกผิด)">🗑</button>' : '') + '</td></tr>';
+      }).join('') : '<tr><td colspan="7" class="e-muted">ยังไม่มีรายการ</td></tr>') + '</tbody></table>' +
+      (rows.length > 12 ? '<div class="e-muted e-small" style="margin-top:6px">แสดง 12 รายการล่าสุด · รายการเก่ากว่านี้ดู/ลบได้ที่ ⚙ โหมดเต็ม → รายการเบิก</div>' : '') + '</div>';
     b.innerHTML = html;
     window.scrollTo(0, 0);
   }
@@ -3714,6 +3743,11 @@ function printVouchers(list, mode){
   async function withBtn(btn, fn) {
     var old = btn.textContent; btn.disabled = true; btn.textContent = 'กำลังเตรียม...';
     try { await fn(); } catch (e) { toast(e.message, 'err'); } finally { btn.disabled = false; btn.textContent = old; }
+  }
+  /** พิมพ์สรุปรอบปัจจุบัน (ยังไม่บันทึกเป็นรายงาน) */
+  function printSummaryNow(btn) {
+    if (!S.dash || !S.dash.round) { toast('ยังไม่มีรอบที่เปิดอยู่', 'err'); return; }
+    withBtn(btn, async function () { printReport(await call('getReportPreview', { roundId: S.dash.round.RoundId })); });
   }
   function printClaimNow(btn) { if (S.dash && S.dash.round) withBtn(btn, async function () { printClaim(await call('getReportPreview', { roundId: S.dash.round.RoundId })); }); }
   function printClaimSaved(id, btn) { withBtn(btn, async function () { printClaim(await call('viewReport', id)); }); }

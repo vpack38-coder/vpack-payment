@@ -374,7 +374,7 @@ begin
   if reimb then
     if t."RequestDate" > pc_today() then perform pc_err('วันที่ในบิลต้องไม่เป็นวันในอนาคต'); end if;
     t."DocStatus" := pc_doc(p->>'docStatus', p->>'docOther');
-    t."VoucherNo" := pc_code(p->>'voucherNo', 'เลขที่ใบสำคัญจ่าย');
+    t."VoucherNo" := pc_code(p->>'voucherNo', 'เลขที่ใบเสร็จ');
     t."DocLocation" := pc_txt(p->>'docLocation', 'ตำแหน่ง/หมายเหตุเอกสาร', 300);
     if pc_bool(p->>'payNow') then
       pd := pc_date(p->>'paidDate', 'วันที่คืนเงินให้พนักงาน');
@@ -481,7 +481,7 @@ begin
   end if;
   st := case when close_now then 'ปิดรายการแล้ว' else 'ส่งบิลแล้ว — รอตรวจ' end;
   update pc_txns set "ActualAmount" = actual, "ChangeReturned" = chg, "ExtraPaid" = extra, "ReceivedDate" = rd, "SettleChannel" = sch,
-    "DocStatus" = doc, "VoucherNo" = pc_code(p->>'voucherNo', 'เลขที่ใบสำคัญจ่าย'), "DocLocation" = pc_txt(p->>'docLocation', 'ตำแหน่ง/หมายเหตุเอกสาร', 300),
+    "DocStatus" = doc, "VoucherNo" = pc_code(p->>'voucherNo', 'เลขที่ใบเสร็จ'), "DocLocation" = pc_txt(p->>'docLocation', 'ตำแหน่ง/หมายเหตุเอกสาร', 300),
     "Note" = pc_txt(p->>'note', 'หมายเหตุ', 500), "Difference" = diff, "DiffNote" = dnote, "Status" = st,
     "ClosedAt" = case when close_now then pc_now() else "ClosedAt" end, "UpdatedAt" = pc_now(), "UpdatedBy" = usr
   where "TxnId" = t."TxnId";
@@ -553,7 +553,7 @@ begin
   end if;
   if t."TxnType" = 'สำรองจ่าย (เบิกคืน)' and t."Status" = 'รอจ่ายเงิน' then
     n."DocStatus" := pc_doc(p->>'docStatus', p->>'docOther');
-    n."VoucherNo" := pc_code(p->>'voucherNo', 'เลขที่ใบสำคัญจ่าย');
+    n."VoucherNo" := pc_code(p->>'voucherNo', 'เลขที่ใบเสร็จ');
     n."DocLocation" := pc_txt(p->>'docLocation', 'ตำแหน่ง/หมายเหตุเอกสาร', 300);
   end if;
   if t."Status" = 'จ่ายเงินแล้ว — รอซื้อหรือรอส่งบิล' then
@@ -576,7 +576,7 @@ begin
     n."Category" := cat;
     n."Note" := pc_txt(p->>'note', 'หมายเหตุ', 500);
     n."DocStatus" := pc_doc(p->>'docStatus', p->>'docOther');
-    n."VoucherNo" := pc_code(p->>'voucherNo', 'เลขที่ใบสำคัญจ่าย');
+    n."VoucherNo" := pc_code(p->>'voucherNo', 'เลขที่ใบเสร็จ');
     n."DocLocation" := pc_txt(p->>'docLocation', 'ตำแหน่ง/หมายเหตุเอกสาร', 300);
   end if;
   foreach k in array array['RequestDate','Requester','Description','Category','RequestedAmount','Note','DocStatus','VoucherNo','DocLocation','PayChannel','PaidAmount','PaidDate'] loop
@@ -761,7 +761,8 @@ create or replace function pc_is_admin() returns boolean language sql stable as 
 create or replace function pc_delete(p jsonb, usr text) returns jsonb language plpgsql as $$
 declare kind text := coalesce(p->>'kind', ''); id text := btrim(coalesce(p->>'id', '')); reason text; rid text; snap jsonb; st text; label text;
 begin
-  if not pc_is_admin() then perform pc_err('เฉพาะผู้ดูแลระบบเท่านั้นที่ลบรายการได้'); end if;
+  -- ผู้ดูแลเงินลบได้เฉพาะ รายการเบิก / เงินเข้ากองกลาง / การนับเงิน ในรอบที่ยังเปิด (กรณีบันทึกซ้ำ/ผิด) · รายงานและรอบ เฉพาะผู้ดูแลระบบ
+  if not pc_is_admin() and kind not in ('txn', 'topup', 'count') then perform pc_err('เฉพาะผู้ดูแลระบบเท่านั้นที่ลบรายการนี้ได้'); end if;
   reason := pc_req(p->>'reason', 'เหตุผลที่ลบ', 500);
   if char_length(reason) < 3 then perform pc_err('กรุณาระบุเหตุผลที่ลบให้ชัดเจน'); end if;
   if kind = 'txn' then select x."RoundId", to_jsonb(x) into rid, snap from pc_txns x where x."TxnId" = id; label := 'รายการเบิก';
@@ -784,7 +785,7 @@ begin
   elsif kind = 'count' then delete from pc_counts where "CountId" = id;
   elsif kind = 'report' then delete from pc_reports where "ReportId" = id;
   else delete from pc_rounds where "RoundId" = id; end if;
-  perform pc_audit(usr, 'ลบ' || label || ' (ผู้ดูแลระบบ)', label, id, jsonb_build_object('reason', reason, 'deleted', snap));
+  perform pc_audit(usr, 'ลบ' || label || case when pc_is_admin() then ' (ผู้ดูแลระบบ)' else ' (ผู้ดูแลเงิน)' end, label, id, jsonb_build_object('reason', reason, 'deleted', snap));
   return jsonb_build_object('deleted', id);
 end $$;
 

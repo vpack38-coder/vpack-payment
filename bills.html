@@ -667,6 +667,8 @@
       <label>วิธีจ่าย</label>
       <select id="mMethod">
         <option value="เช็ค">เช็ค</option>
+        <option value="โอน">โอนเงิน</option>
+        <option value="หักบัญชี">หักบัญชีอัตโนมัติ</option>
         <option value="เงินสด">เงินสด</option>
       </select>
     </div>
@@ -1285,7 +1287,7 @@ function toggleMethod(){
   const isChk = $('#mMethod').value === 'เช็ค';
   setTimeout(updateSum, 0);
   $('#checkNoWrap').style.display = isChk ? '' : 'none';
-  $('#bankWrap').style.display = isChk ? '' : 'none';
+  $('#bankWrap').style.display = $('#mMethod').value !== 'เงินสด' ? '' : 'none';
 }
 
 function openModal(list){
@@ -1370,7 +1372,7 @@ $('#btnSave').onclick = async () => {
       if(other.length && !confirm(`เลขที่เช็ค ${chkNo} ถูกบันทึกไว้แล้วกับ ${[...new Set(other.map(x => x['ชื่อผู้จำหน่าย']))].join(', ')} (${other.length} รายการ)\nใช้เลขเช็คซ้ำต่อไหม?`)) return;
     }
   }
-  const bank = isChk ? $('#mBank').value.trim() : '';
+  const bank = method !== 'เงินสด' ? $('#mBank').value.trim() : '';
   if(bank) try{ localStorage.setItem('bp_bank', bank); }catch(e){}
   const note = $('#mNote').value;
   const items = openRows.map(r => {
@@ -1542,7 +1544,8 @@ function buildVouchers(){
   const groups = new Map();
   rows.filter(r => stateOf(r) === 'paid').forEach(r => {
     const chk = String(r['เลขที่เช็ค'] || '').trim();
-    const k = (r['วิธีจ่าย'] || 'เช็ค') === 'เช็ค' && chk ? `C|${chk}|${toYMD(r['วันที่ในเช็ค'])}` : `R|${r.rowId}`;
+    const m = r['วิธีจ่าย'] || 'เช็ค';   // เช็ค/โอนเลขเดียวกัน = ใบสำคัญจ่ายใบเดียว
+    const k = m !== 'เงินสด' && chk ? `C|${m}|${chk}|${toYMD(r['วันที่ในเช็ค'])}` : `R|${r.rowId}`;
     if(!groups.has(k)) groups.set(k, []);
     groups.get(k).push(r);
   });
@@ -1550,7 +1553,8 @@ function buildVouchers(){
 }
 function makeVoucher(key, list){
   const r0 = list[0];
-  const isChk = (r0['วิธีจ่าย'] || 'เช็ค') === 'เช็ค';
+  const method = PAYLBL[r0['วิธีจ่าย']] ? r0['วิธีจ่าย'] : 'เช็ค';
+  const isCash = method === 'เงินสด';
   const byV = new Map();
   list.forEach(r => { const k = vendorKeyOf(r); if(!byV.has(k)) byV.set(k, []); byV.get(k).push(r); });
   const L = blankLines(), labels = new Set(), payees = [];
@@ -1570,15 +1574,15 @@ function makeVoucher(key, list){
   const net = round2(amt - wht);
   // ตามฟอร์ม Excel: แถว 10 รายการ · 11 ภาษีซื้อ/ใบเสร็จ · 12–13 หัก ณ ที่จ่าย · 14 เช็ค/เงินสด
   if(wht > 0) L[2] = { t: 'ภาษีเงินได้นิติบุคคลหัก ณ ที่จ่าย' + (labels.size ? ` (${[...labels].join(', ')})` : ''), a: '', dr: '', cr: wht };
-  L[4] = { t: isChk ? 'เช็คธนาคาร' : 'เงินสด', a: '', dr: '', cr: net };
+  L[4] = { t: PAYLBL[method], a: '', dr: '', cr: net };
   const receipt = receiptOf(list);
   if(receipt) putReceipt(L, receipt);
   return {
     key, rows: list, vkeys: [...byV.keys()], hasDesc,
     date: fmtDate(r0['วันที่รับ']) || fmtDate(r0['วันนัดจ่าย']),   // ลงวันที่ตามวันที่เจ้าหนี้มารับจริง (ยังไม่มา = วันนัดจ่าย)
-    payee: payees.join(', '), lines: L, receipt, no: [...new Set(list.map(r => String(r['เลขที่ใบสำคัญจ่าย'] || '').trim()).filter(Boolean))][0] || '', method: isChk ? 'เช็ค' : 'เงินสด',
-    bank: isChk ? (r0['ธนาคาร-สาขา'] || defaultBank()) : '',
-    chk: isChk ? String(r0['เลขที่เช็ค'] || '') : '', chkDate: isChk ? fmtDate(r0['วันที่ในเช็ค']) : '',
+    payee: payees.join(', '), lines: L, receipt, no: [...new Set(list.map(r => String(r['เลขที่ใบสำคัญจ่าย'] || '').trim()).filter(Boolean))][0] || '', method,
+    bank: isCash ? '' : (r0['ธนาคาร-สาขา'] || defaultBank()),
+    chk: String(r0['เลขที่เช็ค'] || ''), chkDate: fmtDate(r0['วันที่ในเช็ค']),
     net, sortDate: toYMD(r0['วันที่รับ']) || toYMD(r0['วันนัดจ่าย']) || toYMD(r0['วันที่ในเช็ค']) || ''
   };
 }
@@ -1803,13 +1807,20 @@ async function rememberVendor(v){
 // บันทึกเลขที่ใบเสร็จลงชีต (ทุกบิลที่จ่ายด้วยเช็คใบนี้)
 async function saveReceipt(v){
   if(v.no) rememberNo(v.no);
-  if(!v.rows || (v.receipt === (curV.receipt || '') && v.no === (curV.no || ''))) return true;
-  const items = v.rows.map(r => ({ rowId: r.rowId, _check: checkOf(r), 'เลขที่ใบเสร็จ': v.receipt, 'เลขที่ใบสำคัญจ่าย': v.no }));
+  if(!v.rows) return true;
+  const cash = v.method === 'เงินสด';
+  const pay = { method: v.method, bank: cash ? '' : v.bank, chk: v.chk, chkDate: toYMD(v.chkDate) || '' };
+  const payChanged = v.method !== (curV.method || '') || pay.bank !== (cash ? '' : (curV.bank || '')) ||
+                     pay.chk !== (curV.chk || '') || pay.chkDate !== (toYMD(curV.chkDate) || '');
+  if(!payChanged && v.receipt === (curV.receipt || '') && v.no === (curV.no || '')) return true;
+  const items = v.rows.map(r => Object.assign({ rowId: r.rowId, _check: checkOf(r), 'เลขที่ใบเสร็จ': v.receipt, 'เลขที่ใบสำคัญจ่าย': v.no },
+    payChanged ? { 'วิธีจ่าย': pay.method, 'ธนาคาร-สาขา': pay.bank, 'เลขที่เช็ค': pay.chk, 'วันที่ในเช็ค': pay.chkDate } : {}));
   const res = await postApi({ action: 'pay', items });
   try{ rows = await fetchRows(); }catch(e){}
-  const ok = v.rows.every(r0 => { const r = rows.find(x => x.rowId === r0.rowId); return r && String(r['เลขที่ใบเสร็จ'] || '').trim() === v.receipt && (!v.no || String(r['เลขที่ใบสำคัญจ่าย'] || '').trim() === v.no); });
+  const ok = v.rows.every(r0 => { const r = rows.find(x => x.rowId === r0.rowId); return r && String(r['เลขที่ใบเสร็จ'] || '').trim() === v.receipt &&
+    (!v.no || String(r['เลขที่ใบสำคัญจ่าย'] || '').trim() === v.no) && (!payChanged || String(r['วิธีจ่าย'] || '') === pay.method); });
   if(!ok) toast(res && res.errors && res.errors[0] ? res.errors[0] : 'บันทึกไม่สำเร็จ — กด "ดึงข้อมูลล่าสุด" แล้วลองใหม่', true);
-  else { curV.receipt = v.receipt; curV.no = v.no; }
+  else Object.assign(curV, { receipt: v.receipt, no: v.no, method: v.method, bank: v.bank, chk: v.chk, chkDate: v.chkDate });
   return ok;
 }
 async function saveEditor(v){

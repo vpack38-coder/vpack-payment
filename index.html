@@ -2529,6 +2529,10 @@
     add('เงินเข้ากองกลาง', head.concat([['วันที่', 'เลขที่', 'มาจาก', 'รายละเอียด (ลูกค้า/เลขที่บิล)', 'เข้าทาง', 'จำนวนเงิน', 'หมายเหตุ']]).concat(
       r.topupList.map(function (t) { return [thDate(t.TopupDate), t.TopupId, t.Source || 'เบิกจากบริษัท', t.SourceDetail || '', chOf(t.Channel) === CH_BANK ? 'โอนเข้าบัญชี' : 'เงินสด', n(t.Amount), t.Note || '']; })).concat(
       [['', '', '', '', 'รวม', n(r.topupTotal)]]), [5], [12, 10, 18, 34, 14, 14, 24]);
+    var hr = HOLDS_OK ? holdsForReport(r) : { list: [] };
+    if (hr.list.length) add('เงินรอจ่าย', head.concat([['ไม่รวมในเงินกองกลาง — รับเงินสดมาจ่ายแทนบริษัท'], ['เลขที่', 'ได้เงิน', 'เป็นเงินค่า', 'ที่มาของเงิน', 'ถือโดย', 'จำนวนเงิน', 'จ่ายวันที่', 'จ่ายให้', 'ใบเสร็จเลขที่', 'สถานะ ณ ' + thDate(r.to)]]).concat(
+      hr.list.map(function (h) { return [h.HoldId, thDate(h.ReceivedDate), h.Purpose, holdSrcText(h), h.Holder || '', n(h.Amount), h.paidInRange ? thDate(h.PaidDate) : '', h.paidInRange ? h.PaidTo : '', h.paidInRange ? h.ReceiptNo : '', h.paidInRange ? 'จ่ายแล้ว' : 'ยังไม่ได้จ่าย']; })).concat(
+      [['', '', '', '', 'ยังถืออยู่', n(hr.outstanding)]]), [5], [10, 12, 26, 34, 14, 14, 12, 22, 16, 14]);
     var cd = claimData(r);
     add('ใบสรุปการเบิกชดเชย', head.concat([['วันเดือนปี', 'เลขที่ใบเสร็จ/ใบสำคัญ', 'จ่ายให้ / รายการ'].concat(cd.cols).concat(['อื่น ๆ จำนวนเงิน', 'อื่น ๆ รายการ', 'หมายเหตุ'])]).concat(
       cd.rows.map(function (x) {
@@ -2573,6 +2577,7 @@
       '<tr><td>&nbsp;&nbsp;• เงินสดในลิ้นชัก ณ ' + thDate(r.to) + '</td><td class="r">' + money(r.drawerCash) + '</td></tr>' +
       '<tr><td>&nbsp;&nbsp;• เงินในบัญชีผู้ดูแล (โอน) ณ ' + thDate(r.to) + '</td><td class="r">' + money(r.bankBalance) + '</td></tr>' +
       '<tr><td><b>ยอดเงินกองกลางคงเหลือตามระบบ</b> ณ ' + thDate(r.to) + '</td><td class="r"><b>' + money(r.systemCash) + '</b></td></tr>' +
+      (HOLDS_OK && holdsForReport(r).list.length ? '<tr><td>เงินรอจ่ายที่ถืออยู่ (แยกจากกองกลาง ดูตารางด้านล่าง) ณ ' + thDate(r.to) + '</td><td class="r">' + money(holdsForReport(r).outstanding) + '</td></tr>' : '') +
       '<tr><td>ยอดเงินสด (ในลิ้นชัก) ที่นับได้จริง' + (c ? ' (นับเมื่อ ' + thDate(c.CountDate) + ')' : '') + '</td><td class="r">' + (c ? money(c.CountedAmount) : 'ยังไม่ได้นับ') + '</td></tr>' +
       '<tr><td>ส่วนต่าง (นับจริง − ตามระบบ ณ วันที่นับ)' + (c && c.Note ? '<br><span class="small">' + esc(c.Note) + '</span>' : '') + '</td><td class="r ' + (c && Number(c.Difference) ? 'neg' : '') + '">' + (c ? money(c.Difference) : '-') + '</td></tr>' +
       '<tr><td>เงินทดรองที่ยังไม่ปิด</td><td class="r">' + money(r.openAdvTotal) + '</td></tr>' +
@@ -2586,6 +2591,7 @@
         r.topupList.map(function (t) {
           return '<tr><td class="nowrap">' + thDate(t.TopupDate) + '</td><td>' + esc(t.TopupId) + '</td><td>' + esc(t.Source || 'เบิกจากบริษัท') + '</td><td>' + esc(t.SourceDetail) + (t.Note ? (t.SourceDetail ? '<br>' : '') + '<span class="small">' + esc(t.Note) + '</span>' : '') + '</td><td>' + (chOf(t.Channel) === CH_BANK ? 'โอนเข้าบัญชี' : 'เงินสด') + '</td><td class="r">' + money(t.Amount) + '</td></tr>';
         }).join('') + '</tbody><tfoot><tr><td colspan="5" class="r">รวม</td><td class="r">' + money(r.topupTotal) + '</td></tr></tfoot></table>' : '') +
+      holdsReportHtml(r) +
       '<h4>รายการใช้จ่าย (' + r.items.length + ' รายการ)</h4>' +
       '<table class="tbl"><thead><tr><th class="r">#</th><th>วันที่จ่าย</th><th>เลขที่</th><th>ผู้ขอเบิก</th><th>รายละเอียด</th><th>จ่ายเป็น</th><th class="r">จ่าย</th><th class="r">ใช้จริง</th><th class="r">ทอน</th><th>เอกสาร</th></tr></thead>' +
       '<tbody>' + (itemRows || '<tr><td colspan="10" class="muted">ไม่มีรายการ</td></tr>') + '</tbody>' +
@@ -2907,6 +2913,32 @@
       easyDone('ยกเลิกรายการ ' + esc(id) + ' แล้ว<br><span class="e-muted">ถ้าจะบันทึกใหม่ กดปุ่ม "รับเงินมาจ่ายแทนบริษัท"</span>');
     } catch (e) { toast(e.message, 'err'); }
     finally { setBusy(false); }
+  }
+  /** เงินรอจ่ายที่เกี่ยวกับช่วงรายงาน: ได้เงินในช่วง / จ่ายในช่วง / ยังค้างอยู่ ณ วันสิ้นช่วง */
+  function holdsForReport(r) {
+    var f = String(r.from || ''), t = String(r.to || '9999-12-31');
+    var list = (S.holds || []).filter(function (h) {
+      var rd = String(h.ReceivedDate).slice(0, 10), pd = String(h.PaidDate || '').slice(0, 10);
+      return h.Status !== 'ยกเลิก' && rd <= t && (rd >= f || !pd || pd >= f);
+    }).map(function (h) {
+      var pd = String(h.PaidDate || '').slice(0, 10);
+      return Object.assign({}, h, { paidInRange: !!pd && pd <= t });
+    }).sort(function (a, b) { return a.HoldId < b.HoldId ? -1 : 1; });
+    var outstanding = r2(list.filter(function (h) { return !h.paidInRange; }).reduce(function (a, h) { return a + num(h.Amount); }, 0));
+    return { list: list, outstanding: outstanding };
+  }
+  function holdsReportHtml(r) {
+    if (!HOLDS_OK) return '';
+    var hr = holdsForReport(r);
+    if (!hr.list.length) return '';
+    return '<h4>เงินรอจ่าย — รับเงินสดมาจ่ายแทนบริษัท (' + hr.list.length + ' รายการ · <u>ไม่รวมในเงินกองกลาง</u>)</h4><table class="tbl"><thead><tr>' +
+      '<th>เลขที่</th><th>ได้เงิน</th><th>เป็นเงินค่า</th><th>ที่มาของเงิน</th><th>ถือโดย</th><th class="r">จำนวนเงิน</th><th>จ่ายวันที่</th><th>จ่ายให้</th><th>ใบเสร็จเลขที่</th></tr></thead><tbody>' +
+      hr.list.map(function (h) {
+        return '<tr><td>' + esc(h.HoldId) + '</td><td class="nowrap">' + thDate(h.ReceivedDate) + '</td><td>' + esc(h.Purpose) + '</td><td>' + esc(holdSrcText(h)) + '</td><td>' + esc(h.Holder) + '</td>' +
+          '<td class="r">' + money(h.Amount) + '</td>' +
+          (h.paidInRange ? '<td class="nowrap">' + thDate(h.PaidDate) + '</td><td>' + esc(h.PaidTo) + '</td><td>' + esc(h.ReceiptNo) + '</td>'
+            : '<td colspan="3"><b>ยังไม่ได้จ่าย</b> (ถือมา ' + daysSince(h.ReceivedDate) + ' วัน)</td>') + '</tr>';
+      }).join('') + '</tbody><tfoot><tr><td colspan="5" class="r">เงินรอจ่ายที่ยังถืออยู่ ณ ' + thDate(r.to) + '</td><td class="r">' + money(hr.outstanding) + '</td><td colspan="3"></td></tr></tfoot></table>';
   }
   /** ตารางเงินรอจ่ายในหน้าภาพรวม (โหมดเต็ม) */
   function holdsPanel() {

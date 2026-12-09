@@ -228,6 +228,12 @@
   .e-done .ebtn-pri { --t: #2e8a57; }
   .e-hold-line { display: block; margin-top: 8px; padding: 6px 10px; border-radius: 10px; background: #e8f0ff; color: #2f4f8f; font-size: 14px; }
   .e-cash .e-hold-line b { font-size: 16px !important; display: inline !important; color: #2f4f8f !important; font-weight: bold; position: static !important; }
+  .e-ac { position: relative; }
+  .e-ac .e-in { padding-right: 40px; }
+  .e-ac-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; background: none; font-size: 18px; color: #666; cursor: pointer; padding: 4px 10px; }
+  .e-ac-list { position: absolute; left: 0; right: 0; top: calc(100% + 2px); z-index: 30; background: #fff; border: 1px solid #ccd; border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.12); max-height: 260px; overflow-y: auto; }
+  .e-ac-item { padding: 6px 12px; cursor: pointer; font-size: 15px; border-bottom: 1px solid #f0f0f0; }
+  .e-ac-item:hover, .e-ac-item.hi { background: #eef5f1; }
   .ebtn.ebtn-edit { background: #fff; color: #555; border: 1px solid #ccd; }
   .e-todo.e-todo-hold { background: #eef4ff; border-color: #b9cdf3; border-left-color: #4a78c9; }
   .e-holdhist { margin-top: 12px; }
@@ -272,6 +278,12 @@
   .e-bar-f.c0 { background: #f5a9c4; } .e-bar-f.c1 { background: #b9a2f0; } .e-bar-f.c2 { background: #8fd3c8; }
   .e-bar-f.c3 { background: #f7c98b; } .e-bar-f.c4 { background: #9ec5f5; } .e-bar-f.c5 { background: #a8e0bf; }
   .e-bar-v { text-align: right; color: #555; }
+  .e-panel.e-lst-hold { background: #eef4fc; box-shadow: inset 5px 0 0 #5f86b0; }
+  .e-lst-hold .e-recent th { color: #4a6f99; }
+  .e-lst-hold .e-recent th, .e-lst-hold .e-recent td { border-bottom-color: #d6e2f1; }
+  .e-lst-hold .e-recent tr[data-id] { background: #dfeaf8 !important; }
+  .e-lst-hold .e-in { border-color: #b9cde6; }
+  .e-lst-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .e-recent { width: 100%; border-collapse: collapse; font-size: 14px; }
   .e-recent th, .e-recent td { padding: 5px 6px; border-bottom: 1px solid #f0e4f4; text-align: left; vertical-align: top; }
   .e-recent th { color: #9a7aa8; font-weight: normal; }
@@ -476,7 +488,7 @@
   <div id="easy">
     <div class="easy-top no-print">
       <div class="et-brand"><b>เงินสดย่อย</b><small id="easy-brand">ระบบเงินสดย่อย</small></div>
-      <nav class="et-tabs"><button type="button" class="e-tab sel" data-e="home" id="e-tab-home">🏠 หน้าแรก</button><button type="button" class="e-tab" data-e="dash" id="e-tab-dash">📊 ภาพรวม</button><button type="button" class="e-tab" data-e="reports" id="e-tab-reports">🖨 รายงาน</button><span id="stale-badge" class="e-stale hidden">⏳ กำลังอัปเดต...</span></nav>
+      <nav class="et-tabs"><button type="button" class="e-tab sel" data-e="home" id="e-tab-home">🏠 หน้าแรก</button><button type="button" class="e-tab" data-e="dash" id="e-tab-dash">📊 ภาพรวม</button><button type="button" class="e-tab" data-e="list" id="e-tab-list">📋 รายการทั้งหมด</button><button type="button" class="e-tab" data-e="reports" id="e-tab-reports">🖨 รายงาน</button><span id="stale-badge" class="e-stale hidden">⏳ กำลังอัปเดต...</span></nav>
       <div class="et-right"><button type="button" class="et-btn et-go" onclick="location.href='bills.html'" title="ไประบบจ่ายเช็คและใบสำคัญจ่าย">🧾 จ่ายเช็ค</button><button type="button" class="et-btn" id="easy-full" title="โหมดเต็ม (ผู้ดูแลระบบ)">⚙ โหมดเต็ม</button><button type="button" class="et-btn" id="easy-logout" title="ออกจากระบบ">⏻ ออก</button></div>
     </div>
     <div id="easy-body"><div class="e-muted">กำลังโหลด...</div></div>
@@ -1228,6 +1240,15 @@
   }
   /** เงินรอจ่าย (pc_holds) — ถ้ายังไม่ได้รัน update-holds.sql จะซ่อนเมนูนี้ไว้ ระบบอื่นใช้ได้ปกติ */
   var HOLDS_OK = false, HP_ROWS = [];
+  /** รายชื่อพนักงาน (ชุดเดียวกับในตั้งค่า → พนักงาน LINE) ไว้ให้เลือกชื่อคนเบิก */
+  async function fetchStaffList() {
+    try {
+      var res = await sb().from('pc_staff').select('StaffId,Name,Nick,Dept,Active').order('StaffId');
+      if (res.error) return S.staff || [];
+      return clean(res.data || []).filter(function (x) { return x.Active !== false && String(x.Name || '').trim(); });
+    } catch (e) { return S.staff || []; }
+  }
+  function staffLabel(x) { return x.Name + (x.Nick ? ' (' + x.Nick + ')' : ''); }
   async function fetchHolds() {
     try {
       var res = await sb().from('pc_holds').select('*').order('HoldId');
@@ -1269,7 +1290,7 @@
         if (fn === 'getAuditLog') await loadData(['AuditLog'], true);
         await loadData(CORE_TABLES, fn === 'getInitialData');
         var rd = JSON.parse(JSON.stringify(CORE.read[fn](arg)));
-        if (fn === 'getInitialData') rd.holds = await fetchHolds();
+        if (fn === 'getInitialData') { rd.holds = await fetchHolds(); rd.staff = await fetchStaffList(); }
         return rd;
       }
       var payload = arg || {}, extra = null;
@@ -1463,6 +1484,7 @@
     S.openRound = d.dashboard && d.dashboard.round ? d.dashboard.round : null;
     S.dash = d.dashboard;
     S.holds = d.holds || S.holds || [];
+    S.staff = d.staff || S.staff || [];
     $('#brand').textContent = 'เงินสดย่อย — ' + (S.settings.companyName || '');
     $('#user').textContent = S.user;
     $('#app-version').textContent = 'เวอร์ชัน ' + d.version;
@@ -1488,7 +1510,7 @@
     setOptions('#rep-round', opt('', '-- เลือกรอบ --') + roundOpts);
     if (!rr.value && S.rounds.length) rr.value = S.rounds[0].RoundId;
 
-    $('#dl-requesters').innerHTML = S.requesters.map(function (n) { return '<option value="' + esc(n) + '"></option>'; }).join('');
+    $('#dl-requesters').innerHTML = (S.staff || []).map(staffLabel).concat(S.requesters.filter(function (n) { return !(S.staff || []).some(function (x) { return staffLabel(x) === n; }); })).map(function (n) { return '<option value="' + esc(n) + '"></option>'; }).join('');
     $('#new-noround').classList.toggle('hidden', !!S.openRound);
     resetNewForm(false);
   }
@@ -2805,14 +2827,14 @@
         (n ? ' <span class="' + (n >= 3 ? 'e-late' : 'e-muted') + '">(' + n + ' วันแล้ว)</span>' : ' <span class="e-muted">(วันนี้)</span>'), 'billfor', 'เอาบิลมาแล้ว');
     });
     if (todo) html += '<h3 class="e-h3">เรื่องที่ต้องตาม</h3><div class="e-todos">' + todo + '</div>';
-    var paysH = HP_ROWS.slice().sort(function (a, b) { var ka = String(a.PaidDate).slice(0, 10) + a.PayId, kb = String(b.PaidDate).slice(0, 10) + b.PayId; return ka < kb ? 1 : -1; }).slice(0, 10);
+    var paysH = HP_ROWS.slice().sort(function (a, b) { var ka = String(a.PaidDate).slice(0, 10) + a.PayId, kb = String(b.PaidDate).slice(0, 10) + b.PayId; return ka < kb ? 1 : -1; }).slice(0, 5);
     if (paysH.length) html += '<details class="e-holdhist"><summary>💼 ประวัติการจ่ายเงินรอจ่าย (' + paysH.length + ' รายการล่าสุด) — แก้ไข / พิมพ์ใบปะหน้าซ้ำได้</summary>' +
       paysH.map(function (x) {
         return '<div class="e-todo"><span>' + thDate(x.PaidDate) + ' · <span class="e-muted e-small">' + esc(x.HoldId) + '</span> ' + esc(payLine(x)) + ' — <b>' + money(x.Amount) + ' บาท</b>' +
           (x.ReceiptNo ? ' <span class="e-muted">(ใบเสร็จ ' + esc(x.ReceiptNo) + ')</span>' : '') + '</span><span class="nowrap">' +
           '<button type="button" class="ebtn ebtn-sm ebtn-edit" data-e="payedit" data-v="' + esc(x.PayId) + '">✏️ แก้ไข</button>' +
           (isFundPay(x) ? '' : ' <button type="button" class="ebtn ebtn-sm" data-e="holdprint" data-v="' + esc(x.PayId) + '">🖨 ใบปะหน้า</button>') + '</span></div>';
-      }).join('') + '</details>';
+      }).join('') + '<div style="padding:6px 4px"><button type="button" class="ebtn-link" style="margin-left:0" data-e="listhold">ดูย้อนหลังทั้งหมด / ค้นหา ›</button></div></details>';
     html += policyBox();
     if (review.length) html += '<div class="e-muted e-small" style="margin-top:8px">มี ' + review.length + ' รายการรอผู้ดูแลระบบตรวจ</div>';
     b.innerHTML = html;
@@ -2925,31 +2947,37 @@
     });
   }
   // ---------- เงินรอจ่าย ----------
-  /** กล่องเงินรอจ่ายในแท็บ 📊 ภาพรวม (โหมดง่าย) */
-  function holdsDashPanel() {
-    if (!HOLDS_OK) return '';
-    var pend = holdsPending();
-    var done = (S.holds || []).filter(function (h) { return h.Status !== 'ยกเลิก' && holdRemain(h) <= 0; })
-      .sort(function (a, b) { return a.HoldId < b.HoldId ? 1 : -1; }).slice(0, 5);
-    if (!pend.length && !done.length) return '';
+  /** ตารางเงินรอจ่าย (โหมดง่าย): แถวรับเงิน + แถวการจ่ายแต่ละครั้ง */
+  function holdTableEasy(list) {
     var MB = function (act, label, v, st) { return '<button type="button" class="e-mini"' + (st ? ' style="' + st + '"' : '') + ' data-e="' + act + '"' + (v ? ' data-v="' + esc(v) + '"' : '') + '>' + label + '</button> '; };
-    var html = '<div class="e-panel tone-blue"><div class="e-panel-t">💼 เงินรอจ่าย — รับเงินสดมาจ่ายแทนบริษัท <span class="e-muted e-small">(แยกจากเงินกองกลาง)</span>' +
-      ' · ถืออยู่ตอนนี้ <b>' + money(holdsTotal()) + ' บาท</b></div>';
-    html += '<table class="e-recent"><thead><tr><th>เลขที่</th><th>วันที่</th><th>รายการ</th><th>เงินมาจาก / ใบเสร็จ</th><th class="r">รับมา</th><th class="r">จ่ายออก</th><th class="r">คงเหลือ</th><th></th></tr></thead><tbody>';
-    pend.concat(done).forEach(function (h) {
-      var rem = holdRemain(h), n = daysSince(h.ReceivedDate);
-      html += '<tr data-id="' + esc(h.HoldId) + '" style="background:#f6f9fe"><td class="nowrap e-small">' + esc(h.HoldId) + '</td><td class="nowrap">' + thDate(h.ReceivedDate) + '</td>' +
+    var html = '<table class="e-recent"><thead><tr><th>เลขที่</th><th>วันที่</th><th>รายการ</th><th>เงินมาจาก / ใบเสร็จ</th><th class="r">รับมา</th><th class="r">จ่ายออก</th><th class="r">คงเหลือ</th><th></th></tr></thead><tbody>';
+    if (!list.length) return html + '<tr><td colspan="8" class="e-muted">ไม่มีรายการ</td></tr></tbody></table>';
+    list.forEach(function (h) {
+      var cx = h.Status === 'ยกเลิก', rem = holdRemain(h), n = daysSince(h.ReceivedDate);
+      html += '<tr data-id="' + esc(h.HoldId) + '" style="background:#f6f9fe' + (cx ? ';opacity:.6' : '') + '"><td class="nowrap e-small">' + esc(h.HoldId) + '</td><td class="nowrap">' + thDate(h.ReceivedDate) + '</td>' +
         '<td><b>' + esc(h.Purpose) + '</b>' + (h.Holder ? ' <span class="e-muted e-small">ถือโดย ' + esc(h.Holder) + '</span>' : '') + '</td><td class="e-small">' + esc(holdSrcText(h)) + '</td>' +
-        '<td class="r"><b>' + money(h.Amount) + '</b></td><td></td><td class="r">' + (rem > 0 ? '<b>' + money(rem) + '</b><div class="' + (n >= 7 ? 'e-late' : 'e-muted') + ' e-small">ถือมา ' + n + ' วัน</div>' : '<span class="e-pill tone-green">ครบแล้ว</span>') + '</td>' +
-        '<td class="nowrap">' + MB('holdedit', '✏️ แก้ไข', h.HoldId) + (rem > 0 ? MB('holdpay', '✔ เอาไปจ่าย', '', 'background:#e6f6ec;color:#1d7a43') : '') + '</td></tr>';
+        '<td class="r"><b>' + money(h.Amount) + '</b></td><td></td><td class="r">' + (cx ? '<span class="e-pill">ยกเลิก</span>' : rem > 0 ? '<b>' + money(rem) + '</b><div class="' + (n >= 7 ? 'e-late' : 'e-muted') + ' e-small">ถือมา ' + n + ' วัน</div>' : '<span class="e-pill tone-green">ครบแล้ว</span>') + '</td>' +
+        '<td class="nowrap">' + (cx ? '' : MB('holdedit', '✏️ แก้ไข', h.HoldId) + (rem > 0 ? MB('holdpay', '✔ เอาไปจ่าย', '', 'background:#e6f6ec;color:#1d7a43') : '')) + '</td></tr>';
       holdPaysOf(h.HoldId).forEach(function (x) {
         html += '<tr><td class="nowrap e-small e-muted">' + esc(x.PayId) + '</td><td class="nowrap">' + thDate(x.PaidDate) + '</td><td>↳ ' + esc(payLine(x)) + '</td>' +
           '<td class="e-small">' + (x.ReceiptNo ? 'ใบเสร็จ ' + esc(x.ReceiptNo) : '') + '</td><td></td><td class="r">' + money(x.Amount) + '</td><td></td>' +
           '<td class="nowrap">' + MB('payedit', '✏️', x.PayId) + (isFundPay(x) ? '' : MB('holdprint', '🖨 ใบปะหน้า', x.PayId, 'background:#e8f0fc;color:#2f5fd0')) + '</td></tr>';
       });
     });
-    html += '</tbody></table>' + (done.length ? '<div class="e-muted e-small" style="margin-top:6px">แสดงรายการที่จ่ายครบแล้ว 5 รายการล่าสุด · ดูทั้งหมดได้ในรายงานสรุป</div>' : '') + '</div>';
-    return html;
+    return html + '</tbody></table>';
+  }
+  /** กล่องเงินรอจ่ายในแท็บ 📊 ภาพรวม: ที่ยังถืออยู่ทั้งหมด + ที่จ่ายครบแล้ว 3 รายการล่าสุด */
+  function holdsDashPanel() {
+    if (!HOLDS_OK) return '';
+    var all = (S.holds || []).filter(function (h) { return h.Status !== 'ยกเลิก'; });
+    var pend = holdsPending();
+    var done = all.filter(function (h) { return holdRemain(h) <= 0; }).sort(function (a, b) { return a.HoldId < b.HoldId ? 1 : -1; });
+    if (!pend.length && !done.length) return '';
+    return '<div class="e-panel tone-blue"><div class="e-panel-t">💼 เงินรอจ่าย — รับเงินสดมาจ่ายแทนบริษัท <span class="e-muted e-small">(แยกจากเงินกองกลาง)</span>' +
+      ' · ถืออยู่ตอนนี้ <b>' + money(holdsTotal()) + ' บาท</b>' +
+      '<button type="button" class="ebtn-link" data-e="listhold" style="float:right">ดูทั้งหมด (' + all.length + ' รายการ) ›</button></div>' +
+      holdTableEasy(pend.concat(done.slice(0, 3))) +
+      (done.length > 3 ? '<div class="e-muted e-small" style="margin-top:6px">แสดงที่ยังถืออยู่ + จ่ายครบแล้ว 3 รายการล่าสุด · ดูย้อนหลัง / ค้นหา ได้ที่แท็บ 📋 รายการทั้งหมด → 💼 เงินรอจ่าย</div>' : '') + '</div>';
   }
   /** การจ่ายของเงินรอจ่าย 1 รายการ (จ่ายได้หลายครั้ง + เงินเหลือเข้ากองกลาง) เรียงตามวันที่ */
   function holdPaysOf(id) {
@@ -3119,6 +3147,7 @@
     var f = $('#e-form');
     f.addEventListener('submit', function (e) { e.preventDefault(); eSubmit(); });
     f.addEventListener('input', function () { E.dirty = true; wErr(''); });
+    initNameAC();
     if (form.after) form.after(state);
     window.scrollTo(0, 0);
     var first = f.querySelector('input:not([type=hidden]):not([readonly]),textarea');
@@ -3192,12 +3221,46 @@
 
   // ---------- ช่องกรอกที่ใช้ซ้ำ ----------
   function fRow(label, inner, note) { return '<div class="e-field"><div class="e-label">' + label + '</div>' + inner + (note ? '<div class="e-muted e-small">' + note + '</div>' : '') + '</div>'; }
+  /** รายชื่อให้เลือก: พนักงาน (จากตั้งค่า → พนักงาน LINE) + ชื่อคนนอกที่เคยเบิก (ตัดชื่อที่ซ้ำ/ชื่อเล่นพนักงานออก) */
+  function nameOptions() {
+    var staff = S.staff || [], keys = [];
+    staff.forEach(function (x) { keys.push(String(x.Name).split(' ')[0]); if (x.Nick) keys.push(x.Nick); });
+    var list = staff.map(function (x) { return { v: staffLabel(x), sub: (x.Dept || '').replace(/^แผนก/, ''), q: (x.Name + ' ' + (x.Nick || '') + ' ' + (x.Dept || '')).toLowerCase() }; });
+    (S.requesters || []).forEach(function (n) {
+      if (list.some(function (o) { return o.v === n; })) return;
+      if (keys.some(function (k) { return k && n.indexOf(k) >= 0; })) return;
+      list.push({ v: n, sub: 'เคยเบิก', q: n.toLowerCase() });
+    });
+    return list;
+  }
   function fName(label, s) {
-    var chips = S.requesters.slice(0, 16).map(function (n) {
-      return '<button type="button" class="e-chip" data-e="fill" data-v="' + esc(n) + '">' + esc(n) + '</button>';
-    }).join('');
-    return fRow(label, '<input class="e-in" id="e-name" maxlength="100" placeholder="พิมพ์ชื่อ" value="' + esc(s.requester || '') + '">' +
-      (chips ? '<div class="e-chips" style="margin-top:8px">' + chips + '</div>' : ''));
+    return fRow(label, '<div class="e-ac"><input class="e-in" id="e-name" maxlength="100" placeholder="กดเพื่อเลือกชื่อ หรือพิมพ์ชื่อ / ชื่อเล่น" value="' + esc(s.requester || '') + '">' +
+      '<button type="button" class="e-ac-btn" tabindex="-1" aria-label="เลือกชื่อ">▾</button><div class="e-ac-list hidden"></div></div>', 'คนนอก (เช่น คนเก็บขยะ) พิมพ์ชื่อเองได้');
+  }
+  function initNameAC() {
+    var inp = $('#e-name'); if (!inp) return;
+    var box = inp.parentNode, list = box.querySelector('.e-ac-list'), opts = nameOptions(), hi = -1;
+    function show(all) {
+      var q = all ? '' : inp.value.trim().toLowerCase();
+      var m = opts.filter(function (o) { return !q || o.q.indexOf(q) >= 0; });
+      if (!m.length) { list.classList.add('hidden'); return; }
+      hi = -1;
+      list.innerHTML = m.map(function (o) { return '<div class="e-ac-item" data-v="' + esc(o.v) + '">' + esc(o.v) + (o.sub ? ' <span class="e-muted e-small">' + esc(o.sub) + '</span>' : '') + '</div>'; }).join('');
+      list.classList.remove('hidden');
+    }
+    function pick(v) { inp.value = v; list.classList.add('hidden'); E.dirty = true; wErr(''); }
+    inp.addEventListener('click', function () { show(true); });
+    inp.addEventListener('input', function () { show(false); });
+    inp.addEventListener('keydown', function (e) {
+      var items = list.querySelectorAll('.e-ac-item');
+      if (list.classList.contains('hidden') || !items.length) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); hi = (hi + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; items.forEach(function (x, k) { x.classList.toggle('hi', k === hi); }); items[hi].scrollIntoView({ block: 'nearest' }); }
+      else if (e.key === 'Enter' && hi >= 0) { e.preventDefault(); pick(items[hi].getAttribute('data-v')); }
+      else if (e.key === 'Escape') list.classList.add('hidden');
+    });
+    box.querySelector('.e-ac-btn').addEventListener('click', function () { if (list.classList.contains('hidden')) { show(true); inp.focus(); } else list.classList.add('hidden'); });
+    list.addEventListener('mousedown', function (e) { var it = e.target.closest('.e-ac-item'); if (it) { e.preventDefault(); pick(it.getAttribute('data-v')); } });
+    inp.addEventListener('blur', function () { setTimeout(function () { list.classList.add('hidden'); }, 150); });
   }
   function fWhat(label, s) {
     return fRow(label, '<textarea class="e-in" id="e-desc" rows="2" maxlength="500" placeholder="เช่น ซื้อหมึกปริ้นเตอร์ 2 ตลับ">' + esc(s.description || '') + '</textarea>') +
@@ -3814,6 +3877,14 @@
       if (a === 'retry') { if (E.retry) { var rt = E.retry; E.retry = null; eForm(rt.form, rt.state); wErr('บันทึกครั้งก่อนไม่สำเร็จ ตรวจข้อมูลแล้วกดบันทึกอีกครั้ง'); } return; }
       if (a === 'print') { if (E.lastReport) printReport(E.lastReport); else window.print(); return; }
       if (a === 'reports') { if (E.form && E.dirty && !confirm('ยกเลิกเรื่องนี้?')) return; easyReports(); return; }
+      if (a === 'list') { if (E.form && E.dirty && !confirm('ยกเลิกเรื่องนี้?')) return; easyList(); return; }
+      if (a === 'lstf') { E.list.f = v; E.list.n = 30; renderEasyList(); return; }
+      if (a === 'lstmore') { E.list.n += 30; renderEasyList(); return; }
+      if (a === 'lstkind') { E.list.kind = v; easyList(E.list.roundId); return; }
+      if (a === 'lsthf') { E.list.hf = v; E.list.hn = 20; renderHoldList(); return; }
+      if (a === 'lsthmore') { E.list.hn += 20; renderHoldList(); return; }
+      if (a === 'listtxn') { E.list = Object.assign(E.list || {}, { kind: 'txn' }); easyList(); return; }
+      if (a === 'listhold') { E.list = Object.assign(E.list || {}, { kind: 'hold' }); easyList(); return; }
       if (a === 'printsum') { printSummaryNow(b); return; }
       if (a === 'printrep') { printSavedReport(v, b); return; }
       if (a === 'printclaim') { if (E.lastReport && !$('#e-tab-reports').classList.contains('sel')) printClaim(E.lastReport); else printClaimNow(b); return; }
@@ -3834,7 +3905,7 @@
       if (a === 'holdfund') { EASY.holdfund(v || id); return; }
       if (a === 'restpick') { E.state.rest = v; $$('[data-e=restpick]').forEach(function (x) { x.classList.toggle('sel', x === b); }); E.dirty = true; wErr(''); return; }
       if (a === 'holdchip') { var hp = $('#e-purpose'); if (hp) { hp.value = v; hp.focus(); E.dirty = true; wErr(''); } return; }
-      if (a === 'deltxn') { delRecord('txn', v, 'รายการเบิก', b).then(function (ok) { if (ok) setTimeout(easyDash, 400); }); return; }
+      if (a === 'deltxn') { delRecord('txn', v, 'รายการเบิก', b).then(function (ok) { if (ok) setTimeout($('#e-tab-list').classList.contains('sel') ? function () { easyList(); } : easyDash, 400); }); return; }
       if (a === 'fill') { var n = $('#e-name'); if (n) { n.value = v; E.dirty = true; wErr(''); } return; }
       if (a === 'cat') { E.state.category = v; $$('[data-e=cat]').forEach(function (x) { x.classList.toggle('sel', x === b); }); E.dirty = true; wErr(''); return; }
       if (a === 'doc') {
@@ -4175,7 +4246,7 @@ function printVouchers(list, mode){
   }
 
   // ---------- ภาพรวม (Dashboard) โหมดง่าย ----------
-  function eTab(name) { ['home', 'dash', 'reports'].forEach(function (n) { var el = $('#e-tab-' + n); if (el) el.classList.toggle('sel', name === n); }); }
+  function eTab(name) { ['home', 'dash', 'list', 'reports'].forEach(function (n) { var el = $('#e-tab-' + n); if (el) el.classList.toggle('sel', name === n); }); }
   function friendlyStatus(t) {
     var st = S.statuses, reimb = isReimbT(t);
     if (t.Status === st.PENDING) return reimb ? ['รอคืนเงิน', 'red'] : ['ยังไม่ได้ให้เงิน', 'amber'];
@@ -4246,19 +4317,87 @@ function printVouchers(list, mode){
       return '<div class="e-bar-row"><span class="e-bar-l">' + esc(n) + '</span><span class="e-bar"><span class="e-bar-f c' + ((i + 3) % 6) + '" style="width:' + w + '%"></span></span><span class="e-bar-v">' + byPerson[n] + ' ครั้ง</span></div>';
     }).join('') : '<div class="e-muted">ยังไม่มีรายการ</div>') + '</div>';
     html += '</div>';
-    html += '<div class="e-panel"><div class="e-panel-t">รายการล่าสุด</div><table class="e-recent"><thead><tr><th>เลขที่</th><th>วันที่</th><th>ใคร</th><th>ซื้ออะไร</th><th class="r">บาท</th><th>สถานะ</th><th>ใบสำคัญจ่าย / ลบ</th></tr></thead><tbody>' +
-      (rows.length ? rows.slice(0, 12).map(function (t) {
+    html += '<div class="e-panel"><div class="e-panel-t">รายการล่าสุด <button type="button" class="ebtn-link" data-e="listtxn" style="float:right">ดูทั้งหมด (' + rows.length + ' รายการ) ›</button></div>' + txnTable(rows.slice(0, 10)) +
+      (rows.length > 10 ? '<div class="e-muted e-small" style="margin-top:6px">แสดง 10 รายการล่าสุด · ดูทั้งหมด / ค้นหา ได้ที่แท็บ 📋 รายการทั้งหมด</div>' : '') + '</div>';
+    b.innerHTML = html;
+    window.scrollTo(0, 0);
+  }
+
+  /** ตารางรายการเบิก (ใช้ทั้งภาพรวม และแท็บ รายการทั้งหมด) */
+  function txnTable(list) {
+    var st = S.statuses;
+    return '<table class="e-recent"><thead><tr><th>เลขที่</th><th>วันที่</th><th>ใคร</th><th>ซื้ออะไร</th><th class="r">บาท</th><th>สถานะ</th><th>ใบสำคัญจ่าย / ลบ</th></tr></thead><tbody>' +
+      (list.length ? list.map(function (t) {
         var fs = friendlyStatus(t), amt = t.ActualAmount !== '' ? t.ActualAmount : (t.PaidAmount !== '' ? t.TotalPaid : t.RequestedAmount);
         var canPrint = t.Status !== st.CANCELLED && (t.Status !== st.PENDING || isReimbT(t));
         return '<tr><td class="nowrap e-small">' + esc(t.TxnId) + '</td><td class="nowrap">' + thDate(t.PaidDate || t.RequestDate) + '</td><td>' + esc(t.Requester) + '</td><td>' + esc(t.Description) + '</td><td class="r">' + money(amt) + '</td>' +
           '<td><span class="e-pill tone-' + fs[1] + '">' + fs[0] + '</span></td><td class="nowrap">' + (canPrint ? '<button type="button" class="e-mini" style="background:#e8f0fc;color:#2f5fd0" data-e="voucher" data-v="' + esc(t.TxnId) + '" title="พิมพ์ใบสำคัญจ่าย">🖨 พิมพ์ใบสำคัญจ่าย</button>' : '') +
             (canDel('txn') && roundOpen(t.RoundId) ? ' <button type="button" class="e-mini" data-e="deltxn" data-v="' + esc(t.TxnId) + '" title="ลบรายการนี้ (บันทึกซ้ำ / บันทึกผิด)">🗑 ลบ</button>' : '') + '</td></tr>';
-      }).join('') : '<tr><td colspan="7" class="e-muted">ยังไม่มีรายการ</td></tr>') + '</tbody></table>' +
-      (rows.length > 12 ? '<div class="e-muted e-small" style="margin-top:6px">แสดง 12 รายการล่าสุด · รายการเก่ากว่านี้ดู/ลบได้ที่ ⚙ โหมดเต็ม → รายการเบิก</div>' : '') + '</div>';
-    b.innerHTML = html;
+      }).join('') : '<tr><td colspan="7" class="e-muted">ไม่มีรายการ</td></tr>') + '</tbody></table>';
+  }
+  /** แท็บ 📋 รายการทั้งหมด — ค้นหา / กรองสถานะ / เลือกรอบ · แสดงทีละ 30 */
+  async function easyList(roundId) {
+    E.form = null; E.state = null; eTab('list');
+    var b = eb(), rid0 = roundId || (E.list && E.list.roundId) || (S.dash && S.dash.round ? S.dash.round.RoundId : (S.rounds[0] ? S.rounds[0].RoundId : ''));
+    if (!rid0) { b.innerHTML = '<div class="e-box e-warnbox">ยังไม่มีรอบเงินสดย่อย</div>'; return; }
+    b.innerHTML = '<div class="e-box">กำลังโหลด...</div>';
+    var rows = [];
+    setBusy(true);
+    try { rows = (await call('listTransactions', { roundId: rid0 })).rows; }
+    catch (e) { b.innerHTML = '<div class="e-box">' + esc(e.message) + '</div>'; return; }
+    finally { setBusy(false); }
+    var old = E.list || {};
+    E.list = { kind: old.kind || 'txn', roundId: rid0, rows: rows, q: old.roundId === rid0 ? old.q || '' : '', f: old.roundId === rid0 ? old.f || 'all' : 'all', n: 30, hq: old.hq || '', hf: old.hf || 'all', hn: old.hn || 20 };
+    var kindBar = HOLDS_OK ? '<div class="e-opts" style="margin-bottom:8px">' +
+      '<button type="button" class="e-opt e-big tone-teal' + (E.list.kind === 'txn' ? ' sel' : '') + '" data-e="lstkind" data-v="txn">💵 รายการเบิก</button>' +
+      '<button type="button" class="e-opt e-big tone-blue' + (E.list.kind === 'hold' ? ' sel' : '') + '" data-e="lstkind" data-v="hold">💼 เงินรอจ่าย</button></div>' : '';
+    if (E.list.kind === 'hold') { b.innerHTML = '<div class="e-panel tone-blue e-lst-hold">' + kindBar + '<div class="e-lst-bar"><input class="e-in e-in-sm" id="lsth-q" placeholder="🔍 ค้นหา ค่าอะไร / จ่ายให้ใคร / เลขที่ใบเสร็จ / เลขที่เช็ค / เดือน เช่น 12/2569" value="' + esc(E.list.hq) + '" style="flex:1;min-width:220px"></div>' +
+      '<div class="e-opts" id="lsth-f" style="margin:8px 0"></div><div id="lsth-body"></div></div>';
+      $('#lsth-q').addEventListener('input', function () { E.list.hq = this.value; E.list.hn = 20; renderHoldList(); });
+      renderHoldList(); window.scrollTo(0, 0); return;
+    }
+    b.innerHTML = '<div class="e-panel tone-teal">' + kindBar + '<div class="e-lst-bar">' +
+      '<select class="e-in e-in-sm" id="lst-round" style="max-width:380px">' + S.rounds.map(function (r) { return opt(r.RoundId, roundLabel(r), r.RoundId === rid0); }).join('') + '</select>' +
+      '<input class="e-in e-in-sm" id="lst-q" placeholder="🔍 ค้นหา ชื่อ / ซื้ออะไร / เลขที่ / หมวด" value="' + esc(E.list.q) + '" style="flex:1;min-width:220px">' +
+      '</div><div class="e-opts" id="lst-f" style="margin:8px 0"></div><div id="lst-body"></div></div>';
+    $('#lst-round').addEventListener('change', function () { easyList(this.value); });
+    $('#lst-q').addEventListener('input', function () { E.list.q = this.value; E.list.n = 30; renderEasyList(); });
+    renderEasyList();
     window.scrollTo(0, 0);
   }
-
+  function renderHoldList() {
+    var L = E.list; if (!L || !$('#lsth-body')) return;
+    var src = (S.holds || []).slice().sort(function (a, b) { return a.HoldId < b.HoldId ? 1 : -1; });
+    var groups = [['all', 'ทั้งหมด', function (h) { return h.Status !== 'ยกเลิก'; }], ['pend', 'ยังถืออยู่', function (h) { return h.Status !== 'ยกเลิก' && holdRemain(h) > 0; }],
+      ['done', 'จ่ายครบแล้ว', function (h) { return h.Status !== 'ยกเลิก' && holdRemain(h) <= 0; }], ['cancel', 'ยกเลิก', function (h) { return h.Status === 'ยกเลิก'; }]];
+    $('#lsth-f').innerHTML = groups.map(function (g) { return '<button type="button" class="e-opt' + (L.hf === g[0] ? ' sel' : '') + '" data-e="lsthf" data-v="' + g[0] + '">' + g[1] + ' (' + src.filter(g[2]).length + ')</button>'; }).join('');
+    var fn = groups.filter(function (g) { return g[0] === L.hf; })[0][2], q = L.hq.trim().toLowerCase();
+    var m = src.filter(fn).filter(function (h) {
+      if (!q) return true;
+      var txt = [h.HoldId, h.Purpose, h.PayTo, h.SourceDetail, h.Holder, h.Note, thDate(h.ReceivedDate)].concat(holdPaysOf(h.HoldId).map(function (x) { return [x.PayId, x.PaidFor, x.PaidTo, x.ReceiptNo, x.TopupId, thDate(x.PaidDate)].join(' '); })).join(' ').toLowerCase();
+      return txt.indexOf(q) >= 0;
+    });
+    var tin = r2(m.reduce(function (a, h) { return a + (h.Status === 'ยกเลิก' ? 0 : num(h.Amount)); }, 0)), trem = r2(m.reduce(function (a, h) { return a + holdRemain(h); }, 0));
+    $('#lsth-body').innerHTML = '<div class="e-muted e-small" style="margin-bottom:4px">พบ ' + m.length + ' รายการ · รับมารวม ' + money(tin) + ' บาท · ยังถืออยู่ ' + money(trem) + ' บาท</div>' + holdTableEasy(m.slice(0, L.hn)) +
+      (m.length > L.hn ? '<div style="text-align:center;margin-top:8px"><button type="button" class="ebtn ebtn-sm" data-e="lsthmore">แสดงเพิ่ม (เหลือ ' + (m.length - L.hn) + ')</button></div>' : '');
+  }
+  function renderEasyList() {
+    var L = E.list, st = S.statuses; if (!L || !$('#lst-body')) return;
+    var groups = [['all', 'ทั้งหมด', function () { return true; }],
+      ['open', 'ยังค้างอยู่', function (t) { return t.Status !== st.CLOSED && t.Status !== st.CANCELLED; }],
+      ['closed', 'เสร็จแล้ว', function (t) { return t.Status === st.CLOSED; }],
+      ['cancel', 'ยกเลิก', function (t) { return t.Status === st.CANCELLED; }]];
+    $('#lst-f').innerHTML = groups.map(function (g) {
+      return '<button type="button" class="e-opt' + (L.f === g[0] ? ' sel' : '') + '" data-e="lstf" data-v="' + g[0] + '">' + g[1] + ' (' + L.rows.filter(g[2]).length + ')</button>';
+    }).join('');
+    var fn = groups.filter(function (g) { return g[0] === L.f; })[0][2], q = L.q.trim().toLowerCase();
+    var m = L.rows.filter(fn).filter(function (t) {
+      return !q || [t.TxnId, t.Requester, t.Description, t.Category, t.Payee, t.VoucherNo].join(' ').toLowerCase().indexOf(q) >= 0;
+    });
+    var tot = r2(m.filter(function (t) { return t.Status !== st.CANCELLED; }).reduce(function (a, t) { return a + num(t.ActualAmount !== '' ? t.ActualAmount : (t.PaidAmount !== '' ? t.TotalPaid : t.RequestedAmount)); }, 0));
+    $('#lst-body').innerHTML = '<div class="e-muted e-small" style="margin-bottom:4px">พบ ' + m.length + ' รายการ · รวม ' + money(tot) + ' บาท (ไม่นับที่ยกเลิก)</div>' + txnTable(m.slice(0, L.n)) +
+      (m.length > L.n ? '<div style="text-align:center;margin-top:8px"><button type="button" class="ebtn ebtn-sm" data-e="lstmore">แสดงเพิ่มอีก ' + Math.min(30, m.length - L.n) + ' รายการ (เหลือ ' + (m.length - L.n) + ')</button></div>' : '');
+  }
   function repParams() {
     var p = E.repParams || {};
     if (!p.roundId) p.roundId = S.dash && S.dash.round ? S.dash.round.RoundId : (S.rounds[0] ? S.rounds[0].RoundId : '');

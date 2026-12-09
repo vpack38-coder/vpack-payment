@@ -225,6 +225,13 @@
   .msum b{ font-size:15px; }
   .msum .big{ font-size:18px; }
   .badge.pickup{ background:#e8f0ff; color:#2f5fd0; }
+  .badge.follow{ background:#fff0d9; color:#b35c00; border:1px solid #f3c98b; white-space:normal; display:inline-block; max-width:340px; line-height:1.45; }
+  tbody tr.r-follow{ border-left-color:#e08a1e; background:#fffaf2; }
+  .note-line{ font-size:12px; color:var(--ink-soft); margin-top:2px; white-space:normal; }
+  .btn-note{ background:#fff7ec !important; color:#b35c00 !important; border:1px solid #f0c48a !important; }
+  .nchips{ display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  .nchip{ font:inherit; font-size:13px; padding:4px 10px; border-radius:14px; border:1px solid #f0c48a; background:#fff7ec; color:#8a4a00; cursor:pointer; }
+  .nchip:hover{ background:#ffe9cc; }
   .warn-line{ color:var(--red); font-size:12.5px; margin:-10px 0 12px; }
   @media print{ .selbar{ display:none !important; } }
 
@@ -325,6 +332,7 @@
             <option value="all">ทั้งหมด</option>
             <option value="paid">จ่ายแล้วเท่านั้น</option>
             <option value="pickup">จ่ายแล้ว — รอมารับเช็ค</option>
+            <option value="follow">📝 รอจ่าย — มีหมายเหตุติดตาม</option>
           <option value="settled">ชำระแล้วในระบบบัญชี (P)</option>
           </select>
           <input type="text" id="filterVendor" placeholder="ค้นหาชื่อ/รหัสผู้จำหน่าย" style="width:220px">
@@ -974,7 +982,8 @@ function render(){
   const lfField = $('#lfField').value;
   const lfFrom = toYMD($('#lfFrom').value), lfTo = toYMD($('#lfTo').value);
   let list = rows.filter(r => {
-    if(statusF === 'pickup'){ if(!(stateOf(r) === 'paid' && !toYMD(r['วันที่รับ']))) return false; }
+    if(statusF === 'follow'){ if(!(stateOf(r) === 'wait' && String(r['หมายเหตุ'] || '').trim())) return false; }
+    else if(statusF === 'pickup'){ if(!(stateOf(r) === 'paid' && !toYMD(r['วันที่รับ']))) return false; }
     else if(statusF === 'open'){ if(!(stateOf(r) === 'wait' || (stateOf(r) === 'paid' && !toYMD(r['วันที่รับ'])))) return false; }
     else if(statusF !== 'all' && stateOf(r) !== statusF) return false;
     if(vendorF){
@@ -1012,8 +1021,11 @@ function render(){
     tr.className = 'r-' + (od ? 'overdue' : st);
     const waitPick = isPaid && !toYMD(r['วันที่รับ']);
     if(waitPick && !od) tr.className = 'r-pickup';
+    const note = String(r['หมายเหตุ'] || '').trim(), follow = st === 'wait' && !!note;
+    if(follow) tr.className = 'r-follow';
     const pickDays = waitPick && toYMD(r['วันนัดจ่าย']) ? Math.floor((new Date(today) - new Date(toYMD(r['วันนัดจ่าย']))) / 864e5) : 0;
-    const badge = od ? '<span class="badge overdue">เลยกำหนด</span>'
+    const badge = follow ? `<span class="badge follow" title="หมายเหตุติดตาม">📝 ${esc(note)}</span>${od ? '<div style="font-size:12px;color:var(--red);margin-top:2px">เลยกำหนดจ่าย</div>' : ''}`
+      : od ? '<span class="badge overdue">เลยกำหนด</span>'
       : waitPick ? `<span class="badge pickup" title="บันทึกจ่ายแล้ว แต่ยังไม่มีวันที่รับ">รอมารับเช็ค${pickDays > 0 ? ' ' + pickDays + ' วัน' : ''}</span>`
       : `<span class="badge ${st}">${{paid:'จ่ายแล้ว', settled:'ชำระแล้ว (บัญชี)', wait:'รอจ่าย'}[st]}</span>`;
     tr.innerHTML = `
@@ -1023,7 +1035,7 @@ function render(){
       <td class="nw" data-label="เลขที่อ้างอิง">${esc(refFmt(r['เลขที่อ้างอิง']))}</td>
       <td data-label="ผู้จำหน่าย">${esc(r['ชื่อผู้จำหน่าย'])}</td>
       <td class="num nw" data-label="ยอดเงิน">${money(r['ยอดเงิน'])}</td>
-      <td class="nw" data-label="สถานะ">${badge}${isPaid && r['เลขที่เช็ค'] ? ` <span style="font-size:12px;color:var(--ink-soft)">เช็ค ${esc(r['เลขที่เช็ค'])}</span>` : ''}</td>
+      <td class="nw" data-label="สถานะ">${badge}${isPaid && r['เลขที่เช็ค'] ? ` <span style="font-size:12px;color:var(--ink-soft)">เช็ค ${esc(r['เลขที่เช็ค'])}</span>` : ''}${note && !follow ? `<div class="note-line">📝 ${esc(note)}</div>` : ''}</td>
       <td class="nw"></td>`;
     const cb = tr.querySelector('.rowSel');
     if(cb) cb.onchange = () => { cb.checked ? selected.add(r.rowId) : selected.delete(r.rowId); updateSelBar(); };
@@ -1039,6 +1051,14 @@ function render(){
       ok.title = 'กดเมื่อเจ้าหนี้มารับเช็ค — ใส่วันที่รับและชื่อผู้รับ';
       ok.onclick = () => confirmPickup(r);
       tr.lastElementChild.appendChild(ok);
+    }
+    if(st === 'wait'){
+      const nb = document.createElement('button');
+      nb.className = 'btn-row-action btn-note';
+      nb.textContent = note ? '📝 แก้หมายเหตุ' : '📝 หมายเหตุ';
+      nb.title = 'บันทึกเหตุผลที่ยังจ่ายไม่ได้ เช่น รอเปลี่ยนเช็คใหม่';
+      nb.onclick = () => editFollowNote(r);
+      tr.lastElementChild.appendChild(nb);
     }
     if(st !== 'settled') tr.lastElementChild.appendChild(btn);
     tbody.appendChild(tr);
@@ -1116,7 +1136,7 @@ function printCurrent(){
       (method !== 'all' ? ` · วิธีจ่าย: ${method}` : '') + (q ? ` · ค้นหา: ${q}` : '');
   }else{
     $('#printTitle').textContent = 'รายงานใบรับวางบิล / การจ่ายเช็ค';
-    const statusLabel = {wait:'รอจ่ายเท่านั้น', all:'ทั้งหมด', paid:'จ่ายแล้วเท่านั้น', pickup:'จ่ายแล้ว รอมารับเช็ค', open:'ยังไม่ได้รับเช็ค', settled:'ชำระแล้วในระบบบัญชี'}[$('#filterStatus').value];
+    const statusLabel = {wait:'รอจ่ายเท่านั้น', all:'ทั้งหมด', paid:'จ่ายแล้วเท่านั้น', pickup:'จ่ายแล้ว รอมารับเช็ค', follow:'รอจ่าย มีหมายเหตุติดตาม', open:'ยังไม่ได้รับเช็ค', settled:'ชำระแล้วในระบบบัญชี'}[$('#filterStatus').value];
     const vendorLabel = $('#filterVendor').value.trim();
     $('#printMeta').textContent = `พิมพ์เมื่อ ${now} · ตัวกรอง: ${statusLabel}` + (vendorLabel ? ` · ค้นหา: ${vendorLabel}` : '');
   }
@@ -1428,6 +1448,43 @@ function askReason(msg, okLabel = 'ตกลง', placeholder = 'เหตุผ
     document.addEventListener('keydown', key, true);
     document.body.appendChild(bg); setTimeout(() => inp.focus(), 30);
   });
+}
+// หมายเหตุติดตาม (รายการที่ยังรอจ่าย) — เช่น เช็คเขียนยอดผิด รอเปลี่ยนเช็คใหม่ · บันทึกเฉพาะช่องหมายเหตุ สถานะยังเป็น "รอจ่าย"
+const NOTE_QUICK = ['รอเปลี่ยนเช็คใหม่ — จำนวนเงินไม่ตรงกับใบวางบิล', 'รอเปลี่ยนเช็คใหม่ — เขียนเช็คผิด', 'รอเจ้านายเซ็นเช็ค', 'รอเจ้าหนี้แก้ใบวางบิล / ยอดไม่ตรง', 'เลื่อนจ่าย'];
+function editFollowNote(r){
+  const cur = String(r['หมายเหตุ'] || '');
+  const bg = document.createElement('div');
+  bg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:9999;display:flex;align-items:center;justify-content:center';
+  bg.innerHTML = `<div style="background:#fff;border-radius:8px;padding:16px 18px;max-width:520px;width:94%;box-shadow:0 8px 30px rgba(0,0,0,.25);font-family:Tahoma,sans-serif;font-size:14px">
+    <div style="font-weight:bold;font-size:15px">📝 หมายเหตุติดตาม</div>
+    <div style="margin-top:4px;line-height:1.6">${esc(r['ชื่อผู้จำหน่าย'])} · ${esc(refFmt(r['เลขที่อ้างอิง']))} · <b>${money(r['ยอดเงิน'])}</b> บาท</div>
+    <div style="font-size:12.5px;color:#666;margin-top:2px">บอกว่าทำไมยังจ่ายไม่ได้ — สถานะยังเป็น "รอจ่าย" แถวจะขึ้นป้ายสีส้มให้เห็นชัด</div>
+    <div class="nchips">${NOTE_QUICK.map(q => `<button type="button" class="nchip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+    <textarea data-in rows="2" maxlength="300" placeholder="พิมพ์เอง หรือแตะข้อความด้านบน แล้วเติมรายละเอียดได้ เช่น เช็คเลขที่ / ยอดที่ถูก" style="width:100%;box-sizing:border-box;margin-top:10px;padding:6px 8px;font:inherit;border:1px solid #bbb;border-radius:4px">${esc(cur)}</textarea>
+    <div style="display:flex;gap:8px;justify-content:space-between;align-items:center;margin-top:8px">
+      <span>${cur ? '<button type="button" class="btn-ghost" data-x="clear" style="color:#c0392b">ล้างหมายเหตุ (เรื่องจบแล้ว)</button>' : ''}</span>
+      <span style="display:flex;gap:8px"><button type="button" class="btn-ghost" data-x="0">ยกเลิก</button><button type="button" class="btn-primary" data-x="1">บันทึก</button></span></div></div>`;
+  const inp = bg.querySelector('[data-in]');
+  const close = () => { document.removeEventListener('keydown', key, true); bg.remove(); };
+  const save = async v => {
+    close();
+    toast('กำลังบันทึกหมายเหตุ...');
+    const res = await postApi({ action: 'pay', items: [{ rowId: r.rowId, _check: checkOf(r), 'หมายเหตุ': v }] });
+    if(!res || !res.success){ toast((res && res.errors || [])[0] || 'บันทึกไม่สำเร็จ', true); return; }
+    try{ rows = await fetchRows(); }catch(e){}
+    render(); toast(v ? 'บันทึกหมายเหตุแล้ว' : 'ล้างหมายเหตุแล้ว');
+  };
+  const key = e => { if(e.key === 'Escape'){ e.stopPropagation(); close(); } };
+  bg.addEventListener('click', e => {
+    const q = e.target.closest('[data-q]');
+    if(q){ const t = inp.value.trim(); inp.value = t && !NOTE_QUICK.includes(t) ? q.dataset.q + ' · ' + t : q.dataset.q; inp.focus(); return; }
+    const b = e.target.closest('[data-x]'); if(!b) return;
+    if(b.dataset.x === '0') close();
+    else if(b.dataset.x === 'clear') save('');
+    else save(inp.value.trim());
+  });
+  document.addEventListener('keydown', key, true);
+  document.body.appendChild(bg); setTimeout(() => { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }, 30);
 }
 $('#btnDelBill').onclick = async () => {
   const r = openRows[0];

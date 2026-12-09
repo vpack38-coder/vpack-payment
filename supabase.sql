@@ -168,6 +168,29 @@ insert into pc_settings("Key","Value","Description") values
   ('seq_RP', '0', 'ระบบใช้ — ห้ามแก้ไข')
 on conflict ("Key") do nothing;
 
+-- เงินรอจ่าย (รับเงินสดมาจ่ายแทนบริษัท) — แยกจากเงินกองกลาง
+create table if not exists pc_holds (
+  "HoldId" text primary key,
+  "Purpose" text not null default '',          -- เป็นเงินค่าอะไร เช่น ค่าเช่าบ้าน เดือน 12
+  "PayTo" text not null default '',            -- ตั้งใจจะจ่ายให้ใคร
+  "Source" text not null default 'ถอนจากธนาคาร', -- ถอนจากธนาคาร / เจ้านายให้มา / อื่น ๆ
+  "SourceDetail" text not null default '',     -- เลขที่เช็ค / รายละเอียด
+  "Amount" numeric(14,2) not null,
+  "ReceivedDate" date not null,
+  "Holder" text not null default '',           -- ใครถือเงิน
+  "Note" text not null default '',
+  "Status" text not null default 'รอจ่าย',      -- รอจ่าย / จ่ายแล้ว / ยกเลิก
+  "PaidDate" date,
+  "PaidTo" text not null default '',
+  "ReceiptNo" text not null default '',
+  "PaidNote" text not null default '',
+  "CancelReason" text not null default '',
+  "CreatedAt" text not null default '',
+  "CreatedBy" text not null default '',
+  "PaidAt" text not null default '',
+  "PaidBy" text not null default ''
+);
+
 -- ---------------------------------------------------------------------
 -- สิทธิ์: อ่านได้เฉพาะผู้ที่ล็อกอิน / เขียนได้ผ่านฟังก์ชัน pc_api เท่านั้น
 -- (ปิด "Allow new users to sign up" ไว้ → มีแค่บัญชีที่ผู้ดูแลสร้างให้)
@@ -175,7 +198,7 @@ on conflict ("Key") do nothing;
 do $$
 declare t text;
 begin
-  foreach t in array array['pc_settings','pc_rounds','pc_txns','pc_topups','pc_counts','pc_reports','pc_audit','pc_rids','pc_staff','pc_secrets'] loop
+  foreach t in array array['pc_settings','pc_rounds','pc_txns','pc_topups','pc_counts','pc_reports','pc_audit','pc_rids','pc_staff','pc_secrets','pc_holds'] loop
     execute format('alter table %I enable row level security', t);
     execute format('revoke all on %I from anon, authenticated', t);
     if t not in ('pc_rids', 'pc_secrets') then
@@ -955,6 +978,67 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------
+-- เงินรอจ่าย
+-- ---------------------------------------------------------------------
+-- รับเงินมาถือไว้
+create or replace function pc_hold_add(p jsonb, usr text) returns jsonb language plpgsql as $$
+declare id text; src text; det text; h pc_holds;
+begin
+  src := coalesce(nullif(btrim(p->>'source'), ''), 'ถอนจากธนาคาร');
+  if src not in ('ถอนจากธนาคาร', 'เจ้านายให้มา', 'อื่น ๆ') then perform pc_err('กรุณาเลือกว่าเงินมาจากไหน'); end if;
+  det := pc_txt(p->>'sourceDetail', 'รายละเอียดที่มาของเงิน', 200);
+  if src = 'อื่น ๆ' and char_length(det) < 2 then perform pc_err('กรุณาบอกว่าได้เงินมาจากไหน'); end if;
+  id := pc_next_id('H', 4, 'pc_holds', 'HoldId');
+  insert into pc_holds("HoldId", "Purpose", "PayTo", "Source", "SourceDetail", "Amount", "ReceivedDate", "Holder", "Note", "Status", "CreatedAt", "CreatedBy")
+  values (id, pc_req(p->>'purpose', 'ว่าเป็นเงินค่าอะไร', 200), pc_txt(p->>'payTo', 'จ่ายให้ใคร', 200), src, det,
+          pc_money(p->>'amount', 'จำนวนเงิน'), pc_date(p->>'receivedDate', 'วันที่ได้เงิน'),
+          pc_txt(p->>'holder', 'ผู้ถือเงิน', 100), pc_txt(p->>'note', 'หมายเหตุ', 500), 'รอจ่าย', pc_now(), usr)
+  returning * into h;
+  perform pc_audit(usr, 'รับเงินรอจ่าย', 'Hold', id, to_jsonb(h));
+  return to_jsonb(h);
+end $$;
+
+-- จ่ายออกไปแล้ว (ต้องมีเลขที่ใบเสร็จ/ใบรับเงิน)
+create or replace function pc_hold_pay(p jsonb, usr text) returns jsonb language plpgsql as $$
+declare h pc_holds; d date;
+begin
+  select * into h from pc_holds where "HoldId" = btrim(coalesce(p->>'holdId', '')) for update;
+  if not found then perform pc_err('ไม่พบรายการเงินรอจ่ายนี้ — รีเฟรชแล้วลองใหม่'); end if;
+  if h."Status" <> 'รอจ่าย' then perform pc_err(case when h."Status" = 'ยกเลิก' then 'รายการนี้ถูกยกเลิกแล้ว' else 'รายการนี้บันทึกจ่ายไปแล้ว' end); end if;
+  d := pc_date(p->>'paidDate', 'วันที่จ่าย');
+  if d < h."ReceivedDate" then perform pc_err('วันที่จ่ายต้องไม่ก่อนวันที่ได้เงิน (' || pc_th(h."ReceivedDate") || ')'); end if;
+  update pc_holds set "Status" = 'จ่ายแล้ว', "PaidDate" = d,
+    "PaidTo" = pc_req(p->>'paidTo', 'ว่าจ่ายให้ใคร', 200),
+    "ReceiptNo" = pc_req(p->>'receiptNo', 'เลขที่ใบเสร็จ / ใบรับเงิน', 100),
+    "PaidNote" = pc_txt(p->>'note', 'หมายเหตุ', 500), "PaidAt" = pc_now(), "PaidBy" = usr
+  where "HoldId" = h."HoldId" returning * into h;
+  perform pc_audit(usr, 'จ่ายเงินรอจ่ายแล้ว', 'Hold', h."HoldId", to_jsonb(h));
+  return to_jsonb(h);
+end $$;
+
+-- ยกเลิก (บันทึกผิด) ได้เฉพาะที่ยังรอจ่าย · ผู้ดูแลระบบย้อนรายการที่จ่ายแล้วกลับเป็นรอจ่ายได้
+create or replace function pc_hold_cancel(p jsonb, usr text) returns jsonb language plpgsql as $$
+declare h pc_holds; reason text;
+begin
+  select * into h from pc_holds where "HoldId" = btrim(coalesce(p->>'holdId', '')) for update;
+  if not found then perform pc_err('ไม่พบรายการเงินรอจ่ายนี้'); end if;
+  reason := pc_req(p->>'reason', 'เหตุผล', 500);
+  if char_length(reason) < 3 then perform pc_err('กรุณาระบุเหตุผลให้ชัดเจน'); end if;
+  if coalesce(p->>'mode', '') = 'unpay' then
+    if not pc_is_admin() then perform pc_err('เฉพาะผู้ดูแลระบบเท่านั้นที่ย้อนรายการที่จ่ายแล้วได้'); end if;
+    if h."Status" <> 'จ่ายแล้ว' then perform pc_err('รายการนี้ยังไม่ได้จ่าย'); end if;
+    update pc_holds set "Status" = 'รอจ่าย', "PaidDate" = null, "PaidTo" = '', "ReceiptNo" = '', "PaidNote" = '', "PaidAt" = '', "PaidBy" = ''
+    where "HoldId" = h."HoldId";
+    perform pc_audit(usr, 'ย้อนเงินรอจ่ายกลับเป็นรอจ่าย', 'Hold', h."HoldId", jsonb_build_object('reason', reason, 'before', to_jsonb(h)));
+  else
+    if h."Status" <> 'รอจ่าย' then perform pc_err('ยกเลิกได้เฉพาะรายการที่ยังรอจ่าย'); end if;
+    update pc_holds set "Status" = 'ยกเลิก', "CancelReason" = reason where "HoldId" = h."HoldId";
+    perform pc_audit(usr, 'ยกเลิกเงินรอจ่าย', 'Hold', h."HoldId", jsonb_build_object('reason', reason, 'before', to_jsonb(h)));
+  end if;
+  return jsonb_build_object('holdId', h."HoldId");
+end $$;
+
+-- ---------------------------------------------------------------------
 -- จุดเรียกเดียวจากหน้าเว็บ: pc_api(action, payload)
 -- ---------------------------------------------------------------------
 create or replace function pc_api(action text, payload jsonb default '{}') returns jsonb
@@ -983,6 +1067,9 @@ begin
     when 'addStaff' then pc_staff_act(action, p, usr)
     when 'unbindStaff' then pc_staff_act(action, p, usr)
     when 'setStaffActive' then pc_staff_act(action, p, usr)
+    when 'holdAdd' then pc_hold_add(p, usr)
+    when 'holdPay' then pc_hold_pay(p, usr)
+    when 'holdCancel' then pc_hold_cancel(p, usr)
     else null end;
   if res is null then perform pc_err('ไม่รู้จักคำสั่ง ' || coalesce(action, '')); end if;
   if action = 'payTransaction' then perform pc_notify_paid(p->>'txnId'); end if;

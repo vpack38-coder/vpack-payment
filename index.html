@@ -226,6 +226,14 @@
   .e-check { width: 60px; height: 60px; border-radius: 50%; background: #1f8a4c; color: #fff; font-size: 34px; line-height: 60px; margin: 0 auto 8px; }
   .e-done-msg { font-size: 19px; margin-bottom: 14px; }
   .e-done .ebtn-pri { --t: #2e8a57; }
+  .e-hold-line { display: block; margin-top: 8px; padding: 6px 10px; border-radius: 10px; background: #e8f0ff; color: #2f4f8f; font-size: 14px; }
+  .e-cash .e-hold-line b { font-size: 16px !important; display: inline !important; color: #2f4f8f !important; font-weight: bold; position: static !important; }
+  .e-todo.e-todo-hold { background: #eef4ff; border-color: #b9cdf3; border-left-color: #4a78c9; }
+  .e-holdhist { margin-top: 12px; }
+  .e-holdhist summary { cursor: pointer; color: #2f4f8f; font-weight: bold; padding: 4px 0; }
+  .e-holdhist .e-todo { background: #f7f9fc; border-left-color: #9fb3d6; margin-top: 6px; }
+  .e-chk { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; cursor: pointer; }
+  .e-chk input { width: 20px; height: 20px; margin-top: 2px; }
   .ebtn-voucher { background: #fde0ea; border-color: #f5b5ca; color: #a23a63; margin-right: 6px; }
   .ebtn-voucher:hover { background: #fbcfdd; }
   body.easy-mode .toast-item { font-size: 16px; padding: 8px 16px; }
@@ -1211,6 +1219,16 @@
     }
     return clean(out);
   }
+  /** เงินรอจ่าย (pc_holds) — ถ้ายังไม่ได้รัน update-holds.sql จะซ่อนเมนูนี้ไว้ ระบบอื่นใช้ได้ปกติ */
+  var HOLDS_OK = false;
+  async function fetchHolds() {
+    try {
+      var res = await sb().from('pc_holds').select('*').order('HoldId');
+      if (res.error) { HOLDS_OK = false; return []; }
+      HOLDS_OK = true;
+      return clean(res.data || []);
+    } catch (e) { return S.holds || []; }
+  }
   async function loadData(names, force) {
     names = names || CORE_TABLES;
     var D = CORE.getData(), need = names.filter(function (n) { return force || !D[n] || Date.now() - dataAt > 4000; });
@@ -1242,7 +1260,9 @@
       if (CORE.read[fn]) {
         if (fn === 'getAuditLog') await loadData(['AuditLog'], true);
         await loadData(CORE_TABLES, fn === 'getInitialData');
-        return JSON.parse(JSON.stringify(CORE.read[fn](arg)));
+        var rd = JSON.parse(JSON.stringify(CORE.read[fn](arg)));
+        if (fn === 'getInitialData') rd.holds = await fetchHolds();
+        return rd;
       }
       var payload = arg || {}, extra = null;
       if (fn === 'createReport') {
@@ -1255,6 +1275,7 @@
       var out = res.data;
       await loadData(CORE_TABLES, true);
       S.freshInit = JSON.parse(JSON.stringify(CORE.read.getInitialData()));
+      S.freshInit.holds = await fetchHolds();
       if (extra) { out = Object.assign(extra, out); }
       return out;
     } catch (e) {
@@ -1433,6 +1454,7 @@
     S.rounds = d.rounds; S.today = d.today; S.requesters = d.requesters; S.user = d.user;
     S.openRound = d.dashboard && d.dashboard.round ? d.dashboard.round : null;
     S.dash = d.dashboard;
+    S.holds = d.holds || S.holds || [];
     $('#brand').textContent = 'เงินสดย่อย — ' + (S.settings.companyName || '');
     $('#user').textContent = S.user;
     $('#app-version').textContent = 'เวอร์ชัน ' + d.version;
@@ -1591,6 +1613,7 @@
     html += '<h3>รายการที่ยังไม่ปิด (' + d.openItems.length + ')</h3>';
     html += d.openItems.length ? '<div class="tbl-wrap"><table class="tbl">' + txnTableHead(true) + '<tbody>' +
       d.openItems.map(function (t) { return txnRow(t, true); }).join('') + '</tbody></table></div>' : '<div class="muted">ไม่มี</div>';
+    html += holdsPanel();
     el.innerHTML = html;
     d.openItems.forEach(function (t) { S.txnMap[t.TxnId] = t; });
   }
@@ -1761,6 +1784,7 @@
     'report-open': function (id, btn) { openSavedReport(id, btn); },
     'del-txn': function (id, btn) { delRecord('txn', id, 'รายการเบิก', btn); },
     'del-topup': function (id, btn) { delRecord('topup', id, 'เงินเข้ากองกลาง', btn); },
+    'hold-print': function (id) { printHoldCover(id); },
     'del-count': function (id, btn) { delRecord('count', id, 'การนับเงิน', btn); },
     'del-report': function (id, btn) { delRecord('report', id, 'รายงาน', btn); },
     'del-round': function (id, btn) { delRecord('round', id, 'รอบ', btn); },
@@ -2710,7 +2734,9 @@
     var html = '<div class="e-cash"><span class="e-greet">' + greet + '</span><span>เงินกองกลางทั้งหมดตอนนี้</span><b>' + money(s.systemCash) + ' บาท</b>' +
       '<span class="e-pockets"><span class="e-pocket">💵 เงินสดในลิ้นชัก <b>' + money(s.drawerCash) + '</b></span><span class="e-pocket">📲 เงินในบัญชี <b>' + money(s.bankBalance) + '</b></span></span>' +
       (reimbWait.length ? '<span class="e-owe-line">⚠ ค้างคืนเงินพนักงาน <b>' + money(oweAmt) + ' บาท</b> (' + reimbWait.length + ' รายการ)' +
-        (oweAmt > s.systemCash ? ' — เงินกองกลางไม่พอคืน ต้องขอเติมเงิน' : '') + '</span>' : '') + '</div>';
+        (oweAmt > s.systemCash ? ' — เงินกองกลางไม่พอคืน ต้องขอเติมเงิน' : '') + '</span>' : '') +
+      (holdsPending().length ? '<span class="e-hold-line">💼 ถือเงินรอจ่ายอยู่ด้วย <b>' + money(holdsTotal()) + ' บาท</b> (' + holdsPending().length + ' รายการ · ไม่ใช่เงินกองกลาง)' +
+        '<br>รวมเงินสดที่ถืออยู่ทั้งหมด <b>' + money(r2(s.drawerCash + holdsTotal())) + ' บาท</b></span>' : '') + '</div>';
     var low = num(S.settings.lowAlert);
     if (low > 0 && s.systemCash < low) {
       html += '<div class="e-lowbar"><span>⚠️ เงินกองกลางเหลือ <b>' + money(s.systemCash) + ' บาท</b> ต่ำกว่า ' + money(low) + ' บาท — ควรเบิกเงินเข้ากองกลาง</span>' +
@@ -2722,9 +2748,16 @@
       eAct('reimb', '↩️', 'มีคนจ่ายเงินตัวเองไปก่อน', 'ถือบิลมาขอเงินคืน') +
       eAct('delivery', '🛵', 'จ่ายค่ารถส่งงาน', 'ให้พนักงานขี่รถไปส่งของ (ไม่มีบิล)') +
       eAct('topup', '🏦', 'เบิกเงินเข้ากองกลาง', 'จากบริษัท / ลูกค้าจ่ายเงินสด') +
+      (HOLDS_OK ? eAct('holdin', '💼', 'รับเงินมาจ่ายแทนบริษัท', 'เช่น ขึ้นเช็คเงินสดมาจ่ายค่าเช่าบ้าน') : '') +
       eAct('count', '🪙', 'นับเงินก่อนกลับบ้าน', 'ทำทุกเย็น') +
       eAct('report', '📄', 'เงินใกล้หมด ขอเติม', 'ทำรายงานส่งหัวหน้า') + '</div>';
     var todo = '';
+    holdsPending().forEach(function (h) {
+      var n = daysSince(h.ReceivedDate);
+      todo += '<div class="e-todo e-todo-hold" data-id="' + esc(h.HoldId) + '"><span>💼 <b>ถือเงินรอจ่าย</b>: ' + esc(h.Purpose) + (h.PayTo ? ' → ' + esc(h.PayTo) : '') +
+        ' — <b>' + money(h.Amount) + ' บาท</b>' + (n ? ' <span class="' + (n >= 7 ? 'e-late' : 'e-muted') + '">(ถือมา ' + n + ' วัน)</span>' : ' <span class="e-muted">(วันนี้)</span>') +
+        '</span><button type="button" class="ebtn ebtn-sm" data-e="holdpay">เอาไปจ่ายแล้ว</button></div>';
+    });
     reimbWait.forEach(function (t) {
       var n = daysSince(t.RequestDate);
       todo += eTodo(t, '<span class="e-owe-tag">ยังไม่ได้คืนเงิน</span> ' + lineTag(t) + '<b>' + esc(t.Requester) + '</b> — ' + esc(t.Description) + ' — <b class="e-owe-amt">' + money(t.RequestedAmount) + ' บาท</b>' +
@@ -2739,12 +2772,19 @@
         (n ? ' <span class="' + (n >= 3 ? 'e-late' : 'e-muted') + '">(' + n + ' วันแล้ว)</span>' : ' <span class="e-muted">(วันนี้)</span>'), 'billfor', 'เอาบิลมาแล้ว');
     });
     if (todo) html += '<h3 class="e-h3">เรื่องที่ต้องตาม</h3><div class="e-todos">' + todo + '</div>';
+    var paidH = (S.holds || []).filter(function (h) { return h.Status === 'จ่ายแล้ว'; })
+      .sort(function (a, b) { return String(b.PaidDate) < String(a.PaidDate) ? -1 : String(b.PaidDate) > String(a.PaidDate) ? 1 : (a.HoldId < b.HoldId ? 1 : -1); }).slice(0, 10);
+    if (paidH.length) html += '<details class="e-holdhist"><summary>💼 ประวัติเงินรอจ่ายที่จ่ายแล้ว (' + paidH.length + ' รายการล่าสุด) — พิมพ์ใบปะหน้าซ้ำได้</summary>' +
+      paidH.map(function (h) {
+        return '<div class="e-todo" data-id="' + esc(h.HoldId) + '"><span>' + thDate(h.PaidDate) + ' · ' + esc(h.Purpose) + ' → ' + esc(h.PaidTo) + ' — <b>' + money(h.Amount) + ' บาท</b>' +
+          ' <span class="e-muted">(ใบเสร็จ ' + esc(h.ReceiptNo) + ')</span></span><button type="button" class="ebtn ebtn-sm" data-e="holdprint" data-v="' + esc(h.HoldId) + '">🖨 ใบปะหน้า</button></div>';
+      }).join('') + '</details>';
     html += policyBox();
     if (review.length) html += '<div class="e-muted e-small" style="margin-top:8px">มี ' + review.length + ' รายการรอผู้ดูแลระบบตรวจ</div>';
     b.innerHTML = html;
     window.scrollTo(0, 0);
   }
-  var TONE = { delivery: 'green', advance: 'green', bill: 'blue', billfor: 'blue', reimb: 'purple', topup: 'teal', count: 'amber', report: 'coral', give: 'green', repay: 'purple' };
+  var TONE = { holdin: 'blue', holdpay: 'green', delivery: 'green', advance: 'green', bill: 'blue', billfor: 'blue', reimb: 'purple', topup: 'teal', count: 'amber', report: 'coral', give: 'green', repay: 'purple' };
   function eAct(key, ico, t, sub) {
     return '<button type="button" class="e-act tone-' + TONE[key] + '" data-e="' + key + '"><span class="e-ico">' + ico + '</span><span><span class="e-act-t">' + t + '</span><br><span class="e-act-s">' + esc(sub) + '</span></span></button>';
   }
@@ -2849,6 +2889,73 @@
       document.body.appendChild(bg);
       setTimeout(function () { var b = bg.querySelector('[data-x="1"]'); if (b) b.focus(); }, 30);
     });
+  }
+  // ---------- เงินรอจ่าย ----------
+  function holdsPending() { return (S.holds || []).filter(function (h) { return h.Status === 'รอจ่าย'; }); }
+  function holdsTotal() { return r2(holdsPending().reduce(function (a, h) { return a + num(h.Amount); }, 0)); }
+  function holdSrcText(h) {
+    var bank = h.Source === 'ถอนจากธนาคาร';
+    return (bank ? 'ขึ้นเงินจากเช็คเงินสด / ถอนจากธนาคาร' : h.Source) + (h.SourceDetail ? (bank ? ' เช็คเลขที่ ' : ' — ') + h.SourceDetail : '');
+  }
+  async function cancelHold(id) {
+    var reason = await uiPrompt('ยกเลิกรายการเงินรอจ่าย ' + id + '\nเขียนเหตุผลสั้น ๆ เช่น บันทึกซ้ำ / ใส่ยอดผิด', 'เหตุผล', 'ยกเลิกรายการ');
+    if (reason === null) return;
+    setBusy(true);
+    try {
+      await call('holdCancel', { holdId: id, reason: reason, clientRequestId: rid() });
+      E.form = null; E.dirty = false;
+      easyDone('ยกเลิกรายการ ' + esc(id) + ' แล้ว<br><span class="e-muted">ถ้าจะบันทึกใหม่ กดปุ่ม "รับเงินมาจ่ายแทนบริษัท"</span>');
+    } catch (e) { toast(e.message, 'err'); }
+    finally { setBusy(false); }
+  }
+  /** ตารางเงินรอจ่ายในหน้าภาพรวม (โหมดเต็ม) */
+  function holdsPanel() {
+    if (!HOLDS_OK) return '';
+    var list = (S.holds || []).filter(function (h) { return h.Status !== 'ยกเลิก'; });
+    var pend = list.filter(function (h) { return h.Status === 'รอจ่าย'; });
+    var paid = list.filter(function (h) { return h.Status === 'จ่ายแล้ว'; }).sort(function (a, b) { return a.HoldId < b.HoldId ? 1 : -1; }).slice(0, 15);
+    if (!pend.length && !paid.length) return '';
+    return '<h3>💼 เงินรอจ่าย (ไม่ใช่เงินกองกลาง) — ถืออยู่ ' + money(holdsTotal()) + ' บาท</h3><div class="tbl-wrap"><table class="tbl"><thead><tr>' +
+      '<th>เลขที่</th><th>ได้เงิน</th><th>เป็นเงินค่า</th><th>ที่มา</th><th class="r">จำนวน</th><th>ถือโดย</th><th>สถานะ</th><th>จ่ายวันที่</th><th>จ่ายให้</th><th>ใบเสร็จ</th><th></th></tr></thead><tbody>' +
+      pend.concat(paid).map(function (h) {
+        return '<tr data-id="' + esc(h.HoldId) + '"><td>' + esc(h.HoldId) + '</td><td>' + thDate(h.ReceivedDate) + '</td><td>' + esc(h.Purpose) + '</td><td>' + esc(holdSrcText(h)) + '</td>' +
+          '<td class="r">' + money(h.Amount) + '</td><td>' + esc(h.Holder) + '</td><td>' + (h.Status === 'รอจ่าย' ? '<b style="color:#2f5fd0">รอจ่าย ' + daysSince(h.ReceivedDate) + ' วัน</b>' : 'จ่ายแล้ว') + '</td>' +
+          '<td>' + (h.PaidDate ? thDate(h.PaidDate) : '') + '</td><td>' + esc(h.PaidTo) + '</td><td>' + esc(h.ReceiptNo) + '</td>' +
+          '<td>' + (h.Status === 'จ่ายแล้ว' ? abtn('hold-print', '🖨 ใบปะหน้า') : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div><div class="muted small">รับเงิน / บันทึกจ่าย ทำที่โหมดง่าย (ปุ่ม 💼 รับเงินมาจ่ายแทนบริษัท)</div>';
+  }
+  /** ใบปะหน้าการจ่ายเงิน (A5 แนวนอน) — เย็บกับใบเสร็จ */
+  function printHoldCover(id) {
+    var h = (E.lastHold && E.lastHold.HoldId === id) ? E.lastHold : (S.holds || []).filter(function (x) { return x.HoldId === id; })[0];
+    if (!h) { toast('ไม่พบรายการ — กดรีเฟรชแล้วลองใหม่', 'err'); return; }
+    var co = S.settings.companyName || '', amt = num(h.Amount);
+    var row = function (k, v) { return '<tr><th>' + k + '</th><td>' + v + '</td></tr>'; };
+    var note = [h.Note, h.PaidNote].filter(function (x) { return String(x || '').trim(); }).join(' · ');
+    var sign = function (t, name) { return '<div><div class="ln"></div><div>( ' + (name ? esc(name) : '.................................') + ' )</div><div><b>' + t + '</b></div><div class="dt">วันที่ ....../....../......</div></div>'; };
+    var body = '<div class="pg"><div class="hd"><div><div class="co">' + esc(co) + '</div><div class="ti">ใบปะหน้าการจ่ายเงินสด</div>' +
+      '<div class="sub">เงินรับมาจ่ายแทนบริษัท — แนบใบเสร็จ / ใบรับเงินไว้ด้านหลัง</div></div>' +
+      '<div class="no">เลขที่ <b>' + esc(h.HoldId) + '</b><br>วันที่จ่าย <b>' + thDate(h.PaidDate) + '</b></div></div>' +
+      '<table class="kv">' + row('จ่ายเป็นค่า', esc(h.Purpose)) + row('จ่ายให้', '<b>' + esc(h.PaidTo) + '</b>') +
+      row('จำนวนเงิน', '<b>' + money(amt) + ' บาท</b> <span class="bt">(' + esc(bahtText(amt)) + ')</span>') +
+      row('ใบเสร็จ / ใบรับเงินเลขที่', '<b>' + esc(h.ReceiptNo) + '</b>') +
+      row('ที่มาของเงิน', esc(holdSrcText(h)) + ' · ได้เงินเมื่อ ' + thDate(h.ReceivedDate)) +
+      row('ผู้ถือเงิน / ผู้นำไปจ่าย', esc(h.Holder || '-')) + (note ? row('หมายเหตุ', esc(note)) : '') + '</table>' +
+      '<div class="sg">' + sign('ผู้รับเงิน', h.PaidTo) + sign('ผู้จ่ายเงิน', h.Holder) + sign('ผู้ตรวจสอบ', '') + '</div>' +
+      '<div class="ft">พิมพ์จากระบบเงินสดย่อย · เอกสารติดตามเงินสด (ใบสำคัญจ่ายของบริษัทออกจากระบบจ่ายเช็ค)</div></div>';
+    var css = '@page{size:A5 landscape;margin:7mm}html,body{margin:0}body{font-family:Tahoma,sans-serif;font-size:10.5pt;color:#000}' +
+      '.pg{border:.3mm solid #000;border-radius:2mm;padding:4mm 6mm;height:131mm;box-sizing:border-box;display:flex;flex-direction:column}' +
+      '.hd{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:.4mm solid #000;padding-bottom:2.5mm;margin-bottom:2mm}' +
+      '.co{font-weight:bold;font-size:10pt}.ti{font-size:15pt;font-weight:bold;margin-top:1mm}.sub{font-size:8.5pt}.no{text-align:right;line-height:1.7}' +
+      'table.kv{width:100%;border-collapse:collapse}.kv th{text-align:left;width:46mm;font-weight:normal;padding:1.5mm 0;vertical-align:top;border-bottom:.2mm dotted #888}' +
+      '.kv td{padding:1.5mm 0;border-bottom:.2mm dotted #888}.bt{font-size:9pt}' +
+      '.sg{display:flex;gap:6mm;margin-top:auto;text-align:center;font-size:9.5pt}.sg>div{flex:1}.ln{border-bottom:.3mm solid #000;height:11mm;margin-bottom:1mm}.dt{font-size:8.5pt;margin-top:.5mm}' +
+      '.ft{font-size:7.5pt;color:#444;margin-top:2mm;text-align:center}';
+    var f = document.getElementById('holdPrintFrame');
+    if (!f) { f = document.createElement('iframe'); f.id = 'holdPrintFrame'; f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f); }
+    var doc = f.contentDocument; doc.open();
+    doc.write('<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>ใบปะหน้าการจ่ายเงิน ' + esc(h.HoldId) + '</title><style>' + css + '</style></head><body>' + body + '</body></html>');
+    doc.close();
+    setTimeout(function () { f.contentWindow.focus(); f.contentWindow.print(); }, 300);
   }
   function eTodo(t, text, act, label, cls) {
     return '<div class="e-todo' + (cls ? ' ' + cls : '') + '" data-id="' + esc(t.TxnId) + '"><span>' + text + '</span><button type="button" class="ebtn ebtn-sm" data-e="' + act + '">' + label + '</button></div>';
@@ -3005,6 +3112,84 @@
 
   // ---------- แต่ละเรื่อง ----------
   var EASY = {
+    holdin: function () {
+      var seen = {}, chips = [];
+      ['ค่าเช่าบ้าน'].concat((S.holds || []).slice().reverse().map(function (h) { return String(h.Purpose || '').replace(/\s*(เดือน|ประจำเดือน).*$/, '').trim(); }))
+        .forEach(function (c) { if (c && !seen[c] && chips.length < 8) { seen[c] = 1; chips.push(c); } });
+      var lbl = function (src) {
+        return src === 'ถอนจากธนาคาร' ? 'เลขที่เช็ค <span class="e-muted e-small">(ถ้ามี — ช่วยให้ตามย้อนหลังได้)</span>' :
+          src === 'เจ้านายให้มา' ? 'รายละเอียด <span class="e-muted e-small">(ไม่ใส่ก็ได้)</span>' : 'ได้เงินมาจากไหน?';
+      };
+      eForm({
+        title: '💼 รับเงินมาจ่ายแทนบริษัท', tone: 'blue', wait: true,
+        html: function (s) {
+          return '<div class="e-hint">ใช้เมื่อได้เงินสดมา <b>เพื่อเอาไปจ่ายให้คนใดคนหนึ่งโดยเฉพาะ</b> เช่น ขึ้นเช็คเงินสดมาจ่ายค่าเช่าบ้าน<br>' +
+              '<span class="e-small">เงินก้อนนี้ <b>ไม่ใช่เงินกองกลาง</b> ระบบแยกยอดไว้ให้ · ถ้าเป็นเงินเติมกองกลาง ให้กดปุ่ม "เบิกเงินเข้ากองกลาง" แทน</span></div>' +
+            fRow('เป็นเงินค่าอะไร?', '<input class="e-in" id="e-purpose" maxlength="200" placeholder="เช่น ค่าเช่าบ้าน เดือน 12/2569" value="' + esc(s.purpose || '') + '">' +
+              '<div class="e-chips" style="margin-top:8px">' + chips.map(function (c) { return '<button type="button" class="e-chip" data-e="holdchip" data-v="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>') +
+            fRow('จะเอาไปจ่ายให้ใคร? <span class="e-muted e-small">(ไม่ใส่ก็ได้)</span>', '<input class="e-in" id="e-payto" maxlength="200" placeholder="เช่น เจ้าของที่ (คุณ...)" value="' + esc(s.payTo || '') + '">') +
+            fPick('เงินมาจากไหน?', 'source', [['ถอนจากธนาคาร', '🏦 ขึ้นเงินจากเช็คเงินสด / ถอนจากธนาคาร'], ['เจ้านายให้มา', '👤 เจ้านายให้เงินสดมา'], ['อื่น ๆ', 'อื่น ๆ']], s) +
+            fRow('<span id="e-hsd-l">' + lbl(s.source) + '</span>', '<input class="e-in e-in-sm" id="e-hsd" maxlength="200" value="' + esc(s.sourceDetail || '') + '">') +
+            fMoney('ได้เงินมากี่บาท?', 'e-amt', s.amount) +
+            fRow('ใครเป็นคนถือเงิน?', '<input class="e-in e-in-sm" id="e-holder" maxlength="100" value="' + esc(s.holder || '') + '">') +
+            fDate('วันที่ได้เงิน', 'e-date');
+        },
+        onPick: function (f, v) { if (f === 'source') $('#e-hsd-l').innerHTML = lbl(v); },
+        read: function (s) {
+          s.purpose = val('e-purpose'); if (!s.purpose) return 'กรุณาบอกว่าเป็นเงินค่าอะไร (พิมพ์ หรือแตะปุ่มด้านล่างช่อง)';
+          s.payTo = val('e-payto');
+          if (!s.source) return 'กรุณาแตะว่าเงินมาจากไหน';
+          s.sourceDetail = val('e-hsd');
+          if (s.source === 'อื่น ๆ' && s.sourceDetail.length < 2) return 'กรุณาบอกว่าได้เงินมาจากไหน';
+          var m = readMoney('e-amt', 'จำนวนเงิน'); if (m.err) return m.err; s.amount = m.v;
+          s.holder = val('e-holder'); s.date = val('e-date') || S.today; return null;
+        },
+        confirm: function (s) {
+          return 'ยืนยัน รับเงินมาถือไว้ ' + money(s.amount) + ' บาท?\n\nเป็นเงินค่า: ' + s.purpose + (s.payTo ? '\nจะจ่ายให้: ' + s.payTo : '') +
+            '\nเงินมาจาก: ' + s.source + (s.sourceDetail ? ' (' + s.sourceDetail + ')' : '') + '\n\nเงินนี้ไม่นับรวมในเงินกองกลาง';
+        },
+        save: async function (s) {
+          await call('holdAdd', { purpose: s.purpose, payTo: s.payTo, source: s.source, sourceDetail: s.sourceDetail, amount: s.amount,
+            receivedDate: s.date, holder: s.holder, clientRequestId: s.rid });
+          easyDone('บันทึกแล้ว ถือเงินรอจ่าย ' + money(s.amount) + ' บาท<br><span class="e-muted">พอเอาเงินไปจ่ายแล้ว ให้กดปุ่ม "เอาไปจ่ายแล้ว" ที่หน้าแรก</span>');
+        }
+      }, { rid: rid(), source: 'ถอนจากธนาคาร', holder: /^\[ตัวอย่าง\]/.test(S.settings.custodianName || '') ? '' : (S.settings.custodianName || '') });
+    },
+
+    holdpay: function (id) {
+      var h = (S.holds || []).filter(function (x) { return x.HoldId === id; })[0];
+      if (!h || h.Status !== 'รอจ่าย') { toast('ไม่พบรายการนี้ หรือบันทึกไปแล้ว — กดรีเฟรชแล้วลองใหม่', 'err'); return; }
+      eForm({
+        title: '📤 เอาเงินที่ถือไว้ไปจ่ายแล้ว', tone: 'green', wait: true, submitLabel: '✓ บันทึกว่าจ่ายแล้ว',
+        html: function (s) {
+          return '<table class="e-sum"><tr><th>เป็นเงินค่า</th><td>' + esc(h.Purpose) + '</td></tr>' +
+            '<tr><th>จำนวนเงิน</th><td><b>' + money(h.Amount) + ' บาท</b></td></tr>' +
+            '<tr><th>เงินมาจาก</th><td>' + esc(holdSrcText(h)) + '</td></tr>' +
+            '<tr><th>ได้เงินเมื่อ</th><td>' + thDate(h.ReceivedDate) + (h.Holder ? ' · ถือโดย ' + esc(h.Holder) : '') + '</td></tr></table>' +
+            fRow('จ่ายให้ใคร?', '<input class="e-in" id="e-paidto" maxlength="200" placeholder="ชื่อคนที่รับเงิน เช่น เจ้าของที่" value="' + esc(s.paidTo || '') + '">') +
+            fRow('เลขที่ใบเสร็จ / ใบรับเงิน', '<input class="e-in e-in-sm" id="e-rcpt" maxlength="100" placeholder="ดูจากใบเสร็จที่ได้มา" value="' + esc(s.receiptNo || '') + '">',
+              'ถ้าใบเสร็จไม่มีเลขที่ พิมพ์ว่า "ไม่มีเลขที่" แล้วให้คนรับเงินเซ็นในใบปะหน้า') +
+            fDate('วันที่จ่าย', 'e-date') +
+            fNote('หมายเหตุ <span class="e-muted e-small">(ไม่ใส่ก็ได้)</span>', 'e-note', s.note) +
+            '<div style="margin-top:14px"><button type="button" class="ebtn-link" style="margin-left:0;color:#c0392b" data-e="holdcancel" data-v="' + esc(h.HoldId) + '">บันทึกผิด? ยกเลิกรายการนี้</button></div>';
+        },
+        read: function (s) {
+          s.paidTo = val('e-paidto'); if (!s.paidTo) return 'กรุณาใส่ชื่อคนที่รับเงิน';
+          s.receiptNo = val('e-rcpt'); if (!s.receiptNo) return 'กรุณาใส่เลขที่ใบเสร็จ (ถ้าไม่มีเลขที่ พิมพ์ว่า "ไม่มีเลขที่")';
+          s.date = val('e-date') || S.today;
+          if (s.date < String(h.ReceivedDate).slice(0, 10)) return 'วันที่จ่ายต้องไม่ก่อนวันที่ได้เงิน (' + thDate(h.ReceivedDate) + ')';
+          s.note = val('e-note'); return null;
+        },
+        confirm: function (s) { return 'ยืนยัน จ่าย ' + h.Purpose + ' ' + money(h.Amount) + ' บาท\nให้: ' + s.paidTo + '\nใบเสร็จเลขที่: ' + s.receiptNo + '\nวันที่: ' + thDate(s.date); },
+        save: async function (s) {
+          var r = await call('holdPay', { holdId: h.HoldId, paidTo: s.paidTo, receiptNo: s.receiptNo, paidDate: s.date, note: s.note, clientRequestId: s.rid });
+          E.lastHold = r;
+          easyDone('บันทึกแล้ว จ่าย' + esc(h.Purpose) + ' ' + money(h.Amount) + ' บาท<br><span class="e-muted">กดพิมพ์ใบปะหน้า ให้คนรับเงินเซ็น แล้วเย็บกับใบเสร็จ</span>' +
+            '<br><button type="button" class="ebtn ebtn-voucher" data-e="holdprint" data-v="' + esc(h.HoldId) + '" style="margin-top:12px">🖨 พิมพ์ใบปะหน้าการจ่ายเงิน</button>');
+        }
+      }, { rid: rid(), paidTo: h.PayTo || '' });
+    },
+
     advance: function () {
       eForm({
         title: '💵 มีคนมาขอเบิกเงิน', tone: 'green', after: bindOverWarn,
@@ -3149,11 +3334,14 @@
     },
 
     count: function () {
-      var sys = S.dash.summary.drawerCash;
+      var sys = S.dash.summary.drawerCash, hold = holdsTotal();
+      var inclHold = function () { var c = $('#e-inclhold'); return !!(c && c.checked); };
       eForm({
         title: '🪙 นับเงินก่อนกลับบ้าน', tone: 'amber',
         html: function (s) {
           return '<div class="e-hint">นับธนบัตรและเหรียญทั้งหมดในลิ้นชักเงินสดย่อย แล้วใส่ยอดที่นับได้<br><span class="e-small">นับเฉพาะเงินสด ไม่ต้องรวมเงินในบัญชี</span></div>' +
+            (hold > 0 ? '<div class="e-hint">💼 ตอนนี้ถือ <b>เงินรอจ่าย ' + money(hold) + ' บาท</b> อยู่ด้วย (ไม่ใช่เงินกองกลาง)' +
+              '<label class="e-chk"><input type="checkbox" id="e-inclhold"><span>เงินรอจ่ายเก็บรวมอยู่ในลิ้นชัก และ<b>นับรวมมาด้วย</b><br><span class="e-small">ติ๊กไว้ ระบบจะหัก ' + money(hold) + ' บาทออกให้เอง · ถ้าแยกเก็บต่างหาก ไม่ต้องติ๊ก</span></span></label></div>' : '') +
             fMoney('นับได้กี่บาท?', 'e-amt', s.amount) + '<div id="e-cmp" class="e-cmp hidden"></div>' +
             fNote('เงินไม่ตรง ลองนับใหม่อีกรอบ ถ้ายังไม่ตรง เขียนว่าน่าจะเพราะอะไร', 'e-note', s.note, true) + fDate('วันที่นับ', 'e-date');
         },
@@ -3161,18 +3349,22 @@
           var upd = function () {
             var v = val('e-amt'), box = $('#e-cmp');
             if (v === '') { box.classList.add('hidden'); $('#e-note-wrap').classList.add('hidden'); return; }
-            var d = r2(num(v) - sys);
+            var d = r2(num(v) - (inclHold() ? hold : 0) - sys);
             box.classList.remove('hidden');
             box.className = 'e-cmp ' + (d === 0 ? 'ok' : 'bad');
             box.innerHTML = d === 0 ? 'ตรงกับระบบ ✓' : (d < 0 ? 'เงินขาดไป ' + money(-d) + ' บาท' : 'เงินเกินมา ' + money(d) + ' บาท') + ' <span class="e-small">(ระบบบอกว่าควรมี ' + money(sys) + ' บาท)</span>';
             $('#e-note-wrap').classList.toggle('hidden', d === 0);
           };
-          $('#e-amt').addEventListener('input', upd); upd();
+          $('#e-amt').addEventListener('input', upd); if ($('#e-inclhold')) $('#e-inclhold').addEventListener('change', upd); upd();
         },
         read: function (s) {
-          var m = readMoney('e-amt', 'ยอดที่นับได้', true); if (m.err) return m.err; s.amount = m.v;
+          var m = readMoney('e-amt', 'ยอดที่นับได้', true); if (m.err) return m.err;
+          var incl = inclHold();
+          s.amount = r2(m.v - (incl ? hold : 0));
+          if (s.amount < 0) return 'ยอดที่นับได้น้อยกว่าเงินรอจ่าย ' + money(hold) + ' บาท — ถ้าเงินรอจ่ายแยกเก็บต่างหาก ให้เอาเครื่องหมายถูกออก';
           s.note = val('e-note'); s.date = val('e-date') || S.today;
           if (r2(s.amount - sys) !== 0 && s.note.length < 3) return 'เงินไม่ตรง กรุณาเขียนเหตุผลสั้น ๆ';
+          if (incl) s.note = (s.note ? s.note + ' ' : '') + '(นับรวมเงินรอจ่าย ' + money(hold) + ' บาท หักออกแล้ว)';
           return null;
         },
         save: async function (s) {
@@ -3339,6 +3531,9 @@
       if (a === 'orient') { setOrient(v); $$('[data-e=orient]').forEach(function (x) { x.classList.toggle('sel', x === b); }); return; }
       if (a === 'policy') { var pb = $('#e-policy-body'); if (pb) pb.classList.toggle('hidden'); return; }
       if (a === 'voucher') { printVoucherById(v); return; }
+      if (a === 'holdprint') { printHoldCover(v); return; }
+      if (a === 'holdcancel') { cancelHold(v); return; }
+      if (a === 'holdchip') { var hp = $('#e-purpose'); if (hp) { hp.value = v; hp.focus(); E.dirty = true; wErr(''); } return; }
       if (a === 'deltxn') { delRecord('txn', v, 'รายการเบิก', b).then(function (ok) { if (ok) setTimeout(easyDash, 400); }); return; }
       if (a === 'fill') { var n = $('#e-name'); if (n) { n.value = v; E.dirty = true; wErr(''); } return; }
       if (a === 'cat') { E.state.category = v; $$('[data-e=cat]').forEach(function (x) { x.classList.toggle('sel', x === b); }); E.dirty = true; wErr(''); return; }

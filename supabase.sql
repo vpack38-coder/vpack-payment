@@ -1038,6 +1038,40 @@ begin
   return jsonb_build_object('holdId', h."HoldId");
 end $$;
 
+-- แก้ไขรายการเงินรอจ่าย (ทั้งที่ยังรอจ่าย และที่จ่ายแล้ว) · ยกเลิกแล้วแก้ไม่ได้ · เก็บค่าก่อนแก้ไว้ในประวัติ
+create or replace function pc_hold_edit(p jsonb, usr text) returns jsonb language plpgsql as $$
+declare h pc_holds; n pc_holds; src text; det text;
+begin
+  select * into h from pc_holds where "HoldId" = btrim(coalesce(p->>'holdId', '')) for update;
+  if not found then perform pc_err('ไม่พบรายการเงินรอจ่ายนี้ — รีเฟรชแล้วลองใหม่'); end if;
+  if h."Status" = 'ยกเลิก' then perform pc_err('รายการนี้ถูกยกเลิกแล้ว แก้ไขไม่ได้'); end if;
+  src := coalesce(nullif(btrim(p->>'source'), ''), 'ถอนจากธนาคาร');
+  if src not in ('ถอนจากธนาคาร', 'เจ้านายให้มา', 'อื่น ๆ') then perform pc_err('กรุณาเลือกว่าเงินมาจากไหน'); end if;
+  det := pc_txt(p->>'sourceDetail', 'รายละเอียดที่มาของเงิน', 200);
+  if src = 'อื่น ๆ' and char_length(det) < 2 then perform pc_err('กรุณาบอกว่าได้เงินมาจากไหน'); end if;
+  n := h;
+  n."Purpose" := pc_req(p->>'purpose', 'ว่าเป็นเงินค่าอะไร', 200);
+  n."PayTo" := pc_txt(p->>'payTo', 'จ่ายให้ใคร', 200);
+  n."Source" := src; n."SourceDetail" := det;
+  n."Amount" := pc_money(p->>'amount', 'จำนวนเงิน');
+  n."ReceivedDate" := pc_date(p->>'receivedDate', 'วันที่ได้เงิน');
+  n."Holder" := pc_txt(p->>'holder', 'ผู้ถือเงิน', 100);
+  n."Note" := pc_txt(p->>'note', 'หมายเหตุ', 500);
+  if h."Status" = 'จ่ายแล้ว' then
+    n."PaidDate" := pc_date(p->>'paidDate', 'วันที่จ่าย');
+    if n."PaidDate" < n."ReceivedDate" then perform pc_err('วันที่จ่ายต้องไม่ก่อนวันที่ได้เงิน'); end if;
+    n."PaidTo" := pc_req(p->>'paidTo', 'ว่าจ่ายให้ใคร', 200);
+    n."ReceiptNo" := pc_req(p->>'receiptNo', 'เลขที่ใบเสร็จ / ใบรับเงิน', 100);
+    n."PaidNote" := pc_txt(p->>'paidNote', 'หมายเหตุตอนจ่าย', 500);
+  end if;
+  update pc_holds set "Purpose" = n."Purpose", "PayTo" = n."PayTo", "Source" = n."Source", "SourceDetail" = n."SourceDetail",
+    "Amount" = n."Amount", "ReceivedDate" = n."ReceivedDate", "Holder" = n."Holder", "Note" = n."Note",
+    "PaidDate" = n."PaidDate", "PaidTo" = n."PaidTo", "ReceiptNo" = n."ReceiptNo", "PaidNote" = n."PaidNote"
+  where "HoldId" = h."HoldId" returning * into n;
+  perform pc_audit(usr, 'แก้ไขเงินรอจ่าย', 'Hold', h."HoldId", jsonb_build_object('before', to_jsonb(h), 'after', to_jsonb(n)));
+  return to_jsonb(n);
+end $$;
+
 -- ---------------------------------------------------------------------
 -- จุดเรียกเดียวจากหน้าเว็บ: pc_api(action, payload)
 -- ---------------------------------------------------------------------
@@ -1070,6 +1104,7 @@ begin
     when 'holdAdd' then pc_hold_add(p, usr)
     when 'holdPay' then pc_hold_pay(p, usr)
     when 'holdCancel' then pc_hold_cancel(p, usr)
+    when 'holdEdit' then pc_hold_edit(p, usr)
     else null end;
   if res is null then perform pc_err('ไม่รู้จักคำสั่ง ' || coalesce(action, '')); end if;
   if action = 'payTransaction' then perform pc_notify_paid(p->>'txnId'); end if;

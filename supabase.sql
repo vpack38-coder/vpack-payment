@@ -1124,5 +1124,278 @@ end $$;
 grant execute on function pc_api(text, jsonb) to authenticated;
 grant execute on function pc_line_api(text, jsonb) to anon, authenticated;
 
+-- ===== เงินรอจ่าย: จ่ายหลายครั้ง + เงินเหลือเข้ากองกลาง (เหมือน update-hold-split.sql) =====
+-- =====================================================================
+-- อัปเดต: เงินรอจ่าย — จ่ายได้หลายครั้ง (แต่ละครั้งมีใบเสร็จของตัวเอง) + เงินเหลือเข้ากองกลาง
+-- เช่น รับมา 28,000 → จ่ายค่าเช่า 20,000 + จ่าย 6,150 → เหลือ 1,850 เข้ากองกลาง
+-- รันใน Supabase → SQL Editor (รันซ้ำได้ ไม่เสียข้อมูล) · ต้องรัน update-holds.sql มาก่อนแล้ว
+-- =====================================================================
+
+create table if not exists pc_hold_pays (
+  "PayId" text primary key,
+  "HoldId" text not null references pc_holds("HoldId"),
+  "Kind" text not null default 'จ่าย',          -- จ่าย / เข้ากองกลาง
+  "PaidDate" date not null,
+  "Amount" numeric(14,2) not null,
+  "PaidFor" text not null default '',          -- จ่ายเป็นค่าอะไร
+  "PaidTo" text not null default '',
+  "ReceiptNo" text not null default '',
+  "Note" text not null default '',
+  "TopupId" text not null default '',          -- กรณีเข้ากองกลาง: เลขที่เงินเข้ากองกลาง (T-xxxx)
+  "CreatedAt" text not null default '',
+  "CreatedBy" text not null default ''
+);
+alter table pc_hold_pays enable row level security;
+revoke all on pc_hold_pays from anon, authenticated;
+grant select on pc_hold_pays to authenticated;
+drop policy if exists pc_read on pc_hold_pays;
+create policy pc_read on pc_hold_pays for select to authenticated using (true);
+
+-- ย้ายรายการที่บันทึกจ่ายไปแล้วแบบเดิม (จ่ายครั้งเดียวเต็มยอด) มาเป็นรายการจ่าย 1 ครั้ง
+do $$
+declare h record;
+begin
+  for h in select * from pc_holds x where x."Status" = 'จ่ายแล้ว' and not exists(select 1 from pc_hold_pays y where y."HoldId" = x."HoldId") order by x."HoldId" loop
+    insert into pc_hold_pays("PayId", "HoldId", "Kind", "PaidDate", "Amount", "PaidFor", "PaidTo", "ReceiptNo", "Note", "CreatedAt", "CreatedBy")
+    values (pc_next_id('HP', 4, 'pc_hold_pays', 'PayId'), h."HoldId", 'จ่าย', coalesce(h."PaidDate", h."ReceivedDate"), h."Amount", h."Purpose",
+            h."PaidTo", h."ReceiptNo", h."PaidNote", coalesce(nullif(h."PaidAt", ''), pc_now()), coalesce(nullif(h."PaidBy", ''), 'ย้ายข้อมูล'));
+  end loop;
+end $$;
+
+-- ยอดที่ใช้ไปแล้ว (จ่าย + เข้ากองกลาง)
+create or replace function pc_hold_used(hid text) returns numeric language sql stable as $$
+  select coalesce(sum("Amount"), 0) from pc_hold_pays where "HoldId" = hid
+$$;
+
+-- อัปเดตสถานะ: เหลือ 0 = จ่ายครบแล้ว · ยังเหลือ = รอจ่าย · ช่องจ่ายล่าสุดเก็บไว้ดูง่าย
+create or replace function pc_hold_sync(hid text) returns void language plpgsql as $$
+declare last pc_hold_pays;
+begin
+  select * into last from pc_hold_pays where "HoldId" = hid and "Kind" = 'จ่าย' order by "PaidDate" desc, "PayId" desc limit 1;
+  update pc_holds h set
+    "Status" = case when h."Status" = 'ยกเลิก' then 'ยกเลิก' when h."Amount" - pc_hold_used(hid) <= 0 then 'จ่ายแล้ว' else 'รอจ่าย' end,
+    "PaidDate" = last."PaidDate", "PaidTo" = coalesce(last."PaidTo", ''), "ReceiptNo" = coalesce(last."ReceiptNo", ''), "PaidNote" = ''
+  where h."HoldId" = hid;
+end $$;
+
+create or replace function pc_hold_get(hid text) returns pc_holds language plpgsql as $$
+declare h pc_holds;
+begin
+  select * into h from pc_holds where "HoldId" = btrim(coalesce(hid, '')) for update;
+  if not found then perform pc_err('ไม่พบรายการเงินรอจ่ายนี้ — รีเฟรชแล้วลองใหม่'); end if;
+  if h."Status" = 'ยกเลิก' then perform pc_err('รายการนี้ถูกยกเลิกแล้ว'); end if;
+  return h;
+end $$;
+
+-- เอาเงินเหลือเข้ากองกลาง (สร้างรายการ "เบิกเงินเข้ากองกลาง" ในรอบที่เปิดอยู่ให้อัตโนมัติ)
+create or replace function pc_hold_fund_do(h pc_holds, amt numeric, d date, usr text) returns text language plpgsql as $$
+declare tid text; pid text;
+begin
+  tid := pc_add_topup(jsonb_build_object('topupDate', d::text, 'amount', amt::text, 'channel', 'เงินสด', 'source', 'อื่น ๆ',
+           'sourceDetail', 'เงินเหลือจากเงินรอจ่าย ' || h."HoldId" || ' ' || h."Purpose", 'note', ''), usr)->>'topupId';
+  pid := pc_next_id('HP', 4, 'pc_hold_pays', 'PayId');
+  insert into pc_hold_pays("PayId", "HoldId", "Kind", "PaidDate", "Amount", "PaidFor", "PaidTo", "TopupId", "CreatedAt", "CreatedBy")
+  values (pid, h."HoldId", 'เข้ากองกลาง', d, amt, 'เงินเหลือ เข้ากองกลาง', 'เงินกองกลาง', tid, pc_now(), usr);
+  perform pc_audit(usr, 'เงินรอจ่ายเหลือ เข้ากองกลาง', 'Hold', h."HoldId", jsonb_build_object('PayId', pid, 'TopupId', tid, 'Amount', amt));
+  return tid;
+end $$;
+
+-- จ่ายออกไป 1 ครั้ง (จ่ายบางส่วนได้) · rest='fund' = ส่วนที่เหลือเข้ากองกลางเลย
+create or replace function pc_hold_pay(p jsonb, usr text) returns jsonb language plpgsql as $$
+declare h pc_holds; d date; amt numeric; remain numeric; pid text; tid text := '';
+begin
+  h := pc_hold_get(p->>'holdId');
+  remain := h."Amount" - pc_hold_used(h."HoldId");
+  if remain <= 0 then perform pc_err('รายการนี้จ่ายครบแล้ว'); end if;
+  d := pc_date(p->>'paidDate', 'วันที่จ่าย');
+  if d < h."ReceivedDate" then perform pc_err('วันที่จ่ายต้องไม่ก่อนวันที่ได้เงิน (' || pc_th(h."ReceivedDate") || ')'); end if;
+  amt := case when coalesce(btrim(p->>'amount'), '') = '' then remain else pc_money(p->>'amount', 'จำนวนเงินที่จ่าย') end;
+  if amt <= 0 then perform pc_err('จำนวนเงินที่จ่ายต้องมากกว่า 0'); end if;
+  if amt > remain then perform pc_err('จ่ายเกินเงินที่ถืออยู่ (เหลือ ' || to_char(remain, 'FM999,999,990.00') || ' บาท)'); end if;
+  pid := pc_next_id('HP', 4, 'pc_hold_pays', 'PayId');
+  insert into pc_hold_pays("PayId", "HoldId", "Kind", "PaidDate", "Amount", "PaidFor", "PaidTo", "ReceiptNo", "Note", "CreatedAt", "CreatedBy")
+  values (pid, h."HoldId", 'จ่าย', d, amt, coalesce(nullif(pc_txt(p->>'paidFor', 'จ่ายเป็นค่าอะไร', 200), ''), h."Purpose"),
+          pc_req(p->>'paidTo', 'ว่าจ่ายให้ใคร', 200), pc_req(p->>'receiptNo', 'เลขที่ใบเสร็จ / ใบรับเงิน', 100), pc_txt(p->>'note', 'หมายเหตุ', 500), pc_now(), usr);
+  perform pc_audit(usr, 'จ่ายเงินรอจ่าย', 'Hold', h."HoldId", jsonb_build_object('PayId', pid, 'Amount', amt, 'PaidTo', p->>'paidTo', 'ReceiptNo', p->>'receiptNo'));
+  if coalesce(p->>'rest', '') = 'fund' and remain - amt > 0 then tid := pc_hold_fund_do(h, remain - amt, d, usr); end if;
+  perform pc_hold_sync(h."HoldId");
+  select * into h from pc_holds where "HoldId" = h."HoldId";
+  return jsonb_build_object('payId', pid, 'topupId', tid, 'hold', to_jsonb(h));
+end $$;
+
+-- เงินที่เหลือทั้งหมด เข้ากองกลาง
+create or replace function pc_hold_fund(p jsonb, usr text) returns jsonb language plpgsql as $$
+declare h pc_holds; d date; remain numeric; tid text;
+begin
+  h := pc_hold_get(p->>'holdId');
+  remain := h."Amount" - pc_hold_used(h."HoldId");
+  if remain <= 0 then perform pc_err('ไม่มีเงินเหลือแล้ว'); end if;
+  d := pc_date(p->>'date', 'วันที่');
+  if d < h."ReceivedDate" then perform pc_err('วันที่ต้องไม่ก่อนวันที่ได้เงิน'); end if;
+  tid := pc_hold_fund_do(h, remain, d, usr);
+  perform pc_hold_sync(h."HoldId");
+  return jsonb_build_object('topupId', tid, 'amount', remain);
+end $$;
+
+-- แก้ไขการจ่าย 1 ครั้ง (เฉพาะแบบ "จ่าย" — แบบเข้ากองกลางให้ลบแล้วทำใหม่)
+create or replace function pc_hold_pay_edit(p jsonb, usr text) returns jsonb language plpgsql as $$
+declare x pc_hold_pays; n pc_hold_pays; h pc_holds; remain numeric;
+begin
+  select * into x from pc_hold_pays where "PayId" = btrim(coalesce(p->>'payId', '')) for update;
+  if not found then perform pc_err('ไม่พบรายการจ่ายนี้ — รีเฟรชแล้วลองใหม่'); end if;
+  if x."Kind" <> 'จ่าย' then perform pc_err('รายการเข้ากองกลางแก้ไม่ได้ ให้ลบแล้วทำใหม่'); end if;
+  h := pc_hold_get(x."HoldId");
+  remain := h."Amount" - pc_hold_used(h."HoldId") + x."Amount";
+  n := x;
+  n."Amount" := pc_money(p->>'amount', 'จำนวนเงินที่จ่าย');
+  if n."Amount" <= 0 then perform pc_err('จำนวนเงินที่จ่ายต้องมากกว่า 0'); end if;
+  if n."Amount" > remain then perform pc_err('จ่ายเกินเงินที่ถือ (จ่ายได้ไม่เกิน ' || to_char(remain, 'FM999,999,990.00') || ' บาท)'); end if;
+  n."PaidDate" := pc_date(p->>'paidDate', 'วันที่จ่าย');
+  if n."PaidDate" < h."ReceivedDate" then perform pc_err('วันที่จ่ายต้องไม่ก่อนวันที่ได้เงิน'); end if;
+  n."PaidFor" := coalesce(nullif(pc_txt(p->>'paidFor', 'จ่ายเป็นค่าอะไร', 200), ''), h."Purpose");
+  n."PaidTo" := pc_req(p->>'paidTo', 'ว่าจ่ายให้ใคร', 200);
+  n."ReceiptNo" := pc_req(p->>'receiptNo', 'เลขที่ใบเสร็จ / ใบรับเงิน', 100);
+  n."Note" := pc_txt(p->>'note', 'หมายเหตุ', 500);
+  update pc_hold_pays set "Amount" = n."Amount", "PaidDate" = n."PaidDate", "PaidFor" = n."PaidFor", "PaidTo" = n."PaidTo",
+    "ReceiptNo" = n."ReceiptNo", "Note" = n."Note" where "PayId" = x."PayId" returning * into n;
+  perform pc_audit(usr, 'แก้ไขการจ่ายเงินรอจ่าย', 'Hold', h."HoldId", jsonb_build_object('before', to_jsonb(x), 'after', to_jsonb(n)));
+  perform pc_hold_sync(h."HoldId");
+  return to_jsonb(n);
+end $$;
+
+-- ลบการจ่าย 1 ครั้ง (บันทึกผิด) · ถ้าเป็นเงินเข้ากองกลาง จะลบรายการเงินเข้ากองกลางคู่กันให้ด้วย (รอบต้องยังเปิด)
+create or replace function pc_hold_pay_del(p jsonb, usr text) returns jsonb language plpgsql as $$
+declare x pc_hold_pays; reason text; t pc_topups;
+begin
+  select * into x from pc_hold_pays where "PayId" = btrim(coalesce(p->>'payId', '')) for update;
+  if not found then perform pc_err('ไม่พบรายการจ่ายนี้ — รีเฟรชแล้วลองใหม่'); end if;
+  reason := pc_req(p->>'reason', 'เหตุผล', 500);
+  if char_length(reason) < 3 then perform pc_err('กรุณาระบุเหตุผลให้ชัดเจน'); end if;
+  if x."Kind" = 'เข้ากองกลาง' and x."TopupId" <> '' then
+    select * into t from pc_topups where "TopupId" = x."TopupId";
+    if found then
+      if not exists(select 1 from pc_rounds where "RoundId" = t."RoundId" and "Status" = 'เปิดอยู่') then
+        perform pc_err('เงินเข้ากองกลาง ' || t."TopupId" || ' อยู่ในรอบที่ปิดแล้ว ลบไม่ได้');
+      end if;
+      delete from pc_topups where "TopupId" = t."TopupId";
+      perform pc_audit(usr, 'ลบเงินเข้ากองกลาง', 'Topup', t."TopupId", jsonb_build_object('reason', 'ลบพร้อมรายการเงินรอจ่าย ' || x."PayId" || ': ' || reason, 'snapshot', to_jsonb(t)));
+    end if;
+  end if;
+  delete from pc_hold_pays where "PayId" = x."PayId";
+  perform pc_audit(usr, 'ลบการจ่ายเงินรอจ่าย', 'Hold', x."HoldId", jsonb_build_object('reason', reason, 'snapshot', to_jsonb(x)));
+  perform pc_hold_sync(x."HoldId");
+  return jsonb_build_object('payId', x."PayId", 'holdId', x."HoldId");
+end $$;
+
+-- ถ้ามีคนลบ "เงินเข้ากองกลาง" ที่มาจากเงินรอจ่าย ในหน้ารอบเงิน → เอารายการคู่กันออก ยอดเงินรอจ่ายกลับมาถูกต้อง
+create or replace function pc_hold_unlink_topup(tid text) returns void language plpgsql as $$
+declare x pc_hold_pays;
+begin
+  for x in select * from pc_hold_pays where "Kind" = 'เข้ากองกลาง' and "TopupId" = tid and not exists(select 1 from pc_topups where "TopupId" = tid) loop
+    delete from pc_hold_pays where "PayId" = x."PayId";
+    perform pc_hold_sync(x."HoldId");
+  end loop;
+end $$;
+
+-- แก้ไขข้อมูลตอนรับเงิน (การจ่ายแต่ละครั้งแก้ที่รายการจ่าย)
+create or replace function pc_hold_edit(p jsonb, usr text) returns jsonb language plpgsql as $$
+declare h pc_holds; n pc_holds; src text; det text; used numeric;
+begin
+  h := pc_hold_get(p->>'holdId');
+  src := coalesce(nullif(btrim(p->>'source'), ''), 'ถอนจากธนาคาร');
+  if src not in ('ถอนจากธนาคาร', 'เจ้านายให้มา', 'อื่น ๆ') then perform pc_err('กรุณาเลือกว่าเงินมาจากไหน'); end if;
+  det := pc_txt(p->>'sourceDetail', 'รายละเอียดที่มาของเงิน', 200);
+  if src = 'อื่น ๆ' and char_length(det) < 2 then perform pc_err('กรุณาบอกว่าได้เงินมาจากไหน'); end if;
+  used := pc_hold_used(h."HoldId");
+  n := h;
+  n."Purpose" := pc_req(p->>'purpose', 'ว่าเป็นเงินค่าอะไร', 200);
+  n."PayTo" := pc_txt(p->>'payTo', 'จ่ายให้ใคร', 200);
+  n."Source" := src; n."SourceDetail" := det;
+  n."Amount" := pc_money(p->>'amount', 'จำนวนเงิน');
+  if n."Amount" < used then perform pc_err('จำนวนเงินต้องไม่น้อยกว่าที่จ่ายไปแล้ว (' || to_char(used, 'FM999,999,990.00') || ' บาท)'); end if;
+  n."ReceivedDate" := pc_date(p->>'receivedDate', 'วันที่ได้เงิน');
+  if exists(select 1 from pc_hold_pays where "HoldId" = h."HoldId" and "PaidDate" < n."ReceivedDate") then
+    perform pc_err('วันที่ได้เงินต้องไม่หลังวันที่จ่ายที่บันทึกไว้แล้ว');
+  end if;
+  n."Holder" := pc_txt(p->>'holder', 'ผู้ถือเงิน', 100);
+  n."Note" := pc_txt(p->>'note', 'หมายเหตุ', 500);
+  update pc_holds set "Purpose" = n."Purpose", "PayTo" = n."PayTo", "Source" = n."Source", "SourceDetail" = n."SourceDetail",
+    "Amount" = n."Amount", "ReceivedDate" = n."ReceivedDate", "Holder" = n."Holder", "Note" = n."Note"
+  where "HoldId" = h."HoldId" returning * into n;
+  perform pc_audit(usr, 'แก้ไขเงินรอจ่าย', 'Hold', h."HoldId", jsonb_build_object('before', to_jsonb(h), 'after', to_jsonb(n)));
+  perform pc_hold_sync(h."HoldId");
+  select * into n from pc_holds where "HoldId" = h."HoldId";
+  return to_jsonb(n);
+end $$;
+
+-- ยกเลิกทั้งรายการ (บันทึกซ้ำ/ผิด) ได้เมื่อยังไม่มีการจ่าย
+create or replace function pc_hold_cancel(p jsonb, usr text) returns jsonb language plpgsql as $$
+declare h pc_holds; reason text;
+begin
+  h := pc_hold_get(p->>'holdId');
+  reason := pc_req(p->>'reason', 'เหตุผล', 500);
+  if char_length(reason) < 3 then perform pc_err('กรุณาระบุเหตุผลให้ชัดเจน'); end if;
+  if exists(select 1 from pc_hold_pays where "HoldId" = h."HoldId") then
+    perform pc_err('รายการนี้มีการจ่ายแล้ว — ถ้าบันทึกผิด ให้ลบรายการจ่ายก่อน แล้วค่อยยกเลิก');
+  end if;
+  update pc_holds set "Status" = 'ยกเลิก', "CancelReason" = reason where "HoldId" = h."HoldId";
+  perform pc_audit(usr, 'ยกเลิกเงินรอจ่าย', 'Hold', h."HoldId", jsonb_build_object('reason', reason, 'before', to_jsonb(h)));
+  return jsonb_build_object('holdId', h."HoldId");
+end $$;
+
+-- จุดเรียกเดียวจากหน้าเว็บ
+create or replace function pc_api(action text, payload jsonb default '{}') returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare usr text; p jsonb := coalesce(payload, '{}'); res jsonb;
+begin
+  usr := pc_user();
+  perform pg_advisory_xact_lock(7311001);   -- ทำทีละรายการ กันตัวเลขชนกัน
+  perform pc_dup(p->>'clientRequestId');
+  res := case action
+    when 'createTransaction' then pc_create_txn(p, usr)
+    when 'payTransaction' then pc_pay_txn(p, usr)
+    when 'recordBill' then pc_record_bill(p, usr)
+    when 'closeTransaction' then pc_close_txn(p, usr)
+    when 'cancelTransaction' then pc_cancel_txn(p, usr)
+    when 'updateTransaction' then pc_update_txn(p, usr)
+    when 'openRound' then pc_open_round_act(p, usr)
+    when 'addTopup' then pc_add_topup(p, usr)
+    when 'addCashCount' then pc_add_count(p, usr)
+    when 'closeRound' then pc_close_round_act(p, usr)
+    when 'createReport' then pc_create_report(p, usr)
+    when 'saveSettings' then pc_save_settings(p, usr)
+    when 'addCategory' then pc_add_category(p, usr)
+    when 'deleteRecord' then pc_delete(p, usr)
+    when 'saveLine' then pc_staff_act(action, p, usr)
+    when 'addStaff' then pc_staff_act(action, p, usr)
+    when 'unbindStaff' then pc_staff_act(action, p, usr)
+    when 'setStaffActive' then pc_staff_act(action, p, usr)
+    when 'holdAdd' then pc_hold_add(p, usr)
+    when 'holdPay' then pc_hold_pay(p, usr)
+    when 'holdFund' then pc_hold_fund(p, usr)
+    when 'holdPayEdit' then pc_hold_pay_edit(p, usr)
+    when 'holdPayDelete' then pc_hold_pay_del(p, usr)
+    when 'holdCancel' then pc_hold_cancel(p, usr)
+    when 'holdEdit' then pc_hold_edit(p, usr)
+    else null end;
+  if res is null then perform pc_err('ไม่รู้จักคำสั่ง ' || coalesce(action, '')); end if;
+  if action = 'deleteRecord' and coalesce(p->>'kind', '') = 'topup' then perform pc_hold_unlink_topup(btrim(coalesce(p->>'id', ''))); end if;
+  if action = 'payTransaction' then perform pc_notify_paid(p->>'txnId'); end if;
+  perform pc_check_low();
+  return res;
+end $$;
+
+-- ฟังก์ชันย่อยเรียกตรงไม่ได้
+do $$
+declare f record;
+begin
+  for f in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public' and p.proname like 'pc\_hold%' loop
+    execute format('revoke all on function %s from public, anon, authenticated', f.sig);
+  end loop;
+end $$;
+grant execute on function pc_api(text, jsonb) to authenticated;
+
+
 -- เสร็จ
 select 'ติดตั้งระบบเงินสดย่อยเรียบร้อย ✓' as result;

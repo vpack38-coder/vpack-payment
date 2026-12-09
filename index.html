@@ -2897,6 +2897,34 @@
     });
   }
   // ---------- เงินรอจ่าย ----------
+  /** กล่องเงินรอจ่ายในแท็บ 📊 ภาพรวม (โหมดง่าย) */
+  function holdsDashPanel() {
+    if (!HOLDS_OK) return '';
+    var pend = holdsPending();
+    var paid = (S.holds || []).filter(function (h) { return h.Status === 'จ่ายแล้ว'; })
+      .sort(function (x, y) { return String(y.PaidDate || '').localeCompare(String(x.PaidDate || '')) || String(y.HoldId).localeCompare(String(x.HoldId)); }).slice(0, 5);
+    if (!pend.length && !paid.length) return '';
+    var html = '<div class="e-panel tone-blue"><div class="e-panel-t">💼 เงินรอจ่าย — รับเงินสดมาจ่ายแทนบริษัท <span class="e-muted e-small">(แยกจากเงินกองกลาง)</span>' +
+      ' · ถืออยู่ตอนนี้ <b>' + money(holdsTotal()) + ' บาท</b></div>';
+    html += '<table class="e-recent"><thead><tr><th>เลขที่</th><th>วันที่ได้เงิน</th><th>ค่าอะไร / จ่ายให้</th><th>เงินมาจาก</th><th class="nowrap">ใครถือ</th><th class="r">บาท</th><th>สถานะ</th><th></th></tr></thead><tbody>';
+    html += pend.map(function (h) {
+      var n = daysSince(h.ReceivedDate);
+      return '<tr data-id="' + esc(h.HoldId) + '"><td class="nowrap e-small">' + esc(h.HoldId) + '</td><td class="nowrap">' + thDate(h.ReceivedDate) + '</td>' +
+        '<td><b>' + esc(h.Purpose) + '</b>' + (h.PayTo ? ' → ' + esc(h.PayTo) : '') + '</td><td class="e-small">' + esc(holdSrcText(h)) + '</td><td>' + esc(h.Holder || '') + '</td>' +
+        '<td class="r"><b>' + money(h.Amount) + '</b></td><td><span class="e-pill tone-amber">ยังไม่ได้จ่าย</span>' +
+        (n ? ' <span class="' + (n >= 7 ? 'e-late' : 'e-muted') + ' e-small">ถือมา ' + n + ' วัน</span>' : '') + '</td>' +
+        '<td class="nowrap"><button type="button" class="e-mini" style="background:#e6f6ec;color:#1d7a43" data-e="holdpay">✔ เอาไปจ่ายแล้ว</button></td></tr>';
+    }).join('');
+    html += paid.map(function (h) {
+      return '<tr><td class="nowrap e-small">' + esc(h.HoldId) + '</td><td class="nowrap">' + thDate(h.ReceivedDate) + '</td>' +
+        '<td>' + esc(h.Purpose) + ' → ' + esc(h.PaidTo || h.PayTo || '') + '</td><td class="e-small">' + esc(holdSrcText(h)) + '</td><td>' + esc(h.Holder || '') + '</td>' +
+        '<td class="r">' + money(h.Amount) + '</td><td><span class="e-pill tone-green">จ่ายแล้ว ' + thDate(h.PaidDate) + '</span>' +
+        (h.ReceiptNo ? ' <span class="e-muted e-small">ใบเสร็จ ' + esc(h.ReceiptNo) + '</span>' : '') + '</td>' +
+        '<td class="nowrap"><button type="button" class="e-mini" style="background:#e8f0fc;color:#2f5fd0" data-e="holdprint" data-v="' + esc(h.HoldId) + '">🖨 ใบปะหน้า</button></td></tr>';
+    }).join('');
+    html += '</tbody></table>' + (paid.length ? '<div class="e-muted e-small" style="margin-top:6px">แสดงที่จ่ายแล้ว 5 รายการล่าสุด · ดูทั้งหมดได้ในรายงานสรุป</div>' : '') + '</div>';
+    return html;
+  }
   function holdsPending() { return (S.holds || []).filter(function (h) { return h.Status === 'รอจ่าย'; }); }
   function holdsTotal() { return r2(holdsPending().reduce(function (a, h) { return a + num(h.Amount); }, 0)); }
   function holdSrcText(h) {
@@ -3944,7 +3972,8 @@ function printVouchers(list, mode){
       '<button type="button" class="ebtn ebtn-sm" data-e="printsum">🖨 พิมพ์สรุปรอบนี้</button></div>';
     html += '<div class="e-tiles">' +
       tile('amber', '💰 เงินกองกลางทั้งหมด', money(s.systemCash), '💵 เงินสด ' + money(s.drawerCash) + ' · 📲 ในบัญชี ' + money(s.bankBalance) +
-        '<br>' + (s.lastCount ? 'นับเงินสดล่าสุด ' + money(s.lastCount.CountedAmount) + ' (' + thDate(s.lastCount.CountDate) + ')' : 'ยังไม่ได้นับเงินสด')) +
+        '<br>' + (s.lastCount ? 'นับเงินสดล่าสุด ' + money(s.lastCount.CountedAmount) + ' (' + thDate(s.lastCount.CountDate) + ')' : 'ยังไม่ได้นับเงินสด') +
+        (holdsTotal() > 0 ? '<br>💼 + ถือเงินรอจ่ายแยกอีก <b>' + money(holdsTotal()) + '</b> (ไม่รวมในยอดนี้)' : '')) +
       tile('coral', '🧾 เงินที่พนักงานถืออยู่', money(s.openAdvanceAmount), s.cnt.openAdvance + ' รายการ ยังไม่เคลียร์') +
       tile(s.reimbPendingAmount > 0 ? 'red' : 'purple', (s.reimbPendingAmount > 0 ? '⚠️' : '↩️') + ' ต้องคืนเงินพนักงาน', money(s.reimbPendingAmount), s.cnt.reimbPending ? s.cnt.reimbPending + ' รายการ ยังไม่ได้คืน' : 'ไม่มีค้าง') +
       tile('green', '🛒 ใช้จ่ายจริงรอบนี้', money(s.actualSpent), spent.length + ' รายการที่มีบิลแล้ว') +
@@ -3961,6 +3990,7 @@ function printVouchers(list, mode){
           return '<tr><td class="nowrap">' + thDate(t.RequestDate) + '</td><td><b>' + esc(t.Requester) + '</b></td><td>' + esc(t.Description) + '</td><td class="r e-owe-amt">' + money(t.RequestedAmount) + '</td><td>' + (n ? n + ' วัน' : 'วันนี้') + '</td></tr>';
         }).join('') + '</tbody></table></div>';
     }
+    html += holdsDashPanel();
     if (pct !== null) {
       html += '<div class="e-panel"><div class="e-panel-t">เงินในลิ้นชักเทียบวงเงิน ' + money(target) + ' บาท</div>' +
         '<div class="e-gauge"><div class="e-gauge-bar' + (pct < 30 ? ' low' : '') + '" style="width:' + pct + '%"></div><span>' + pct + '%</span></div>' +

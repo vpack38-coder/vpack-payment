@@ -235,6 +235,7 @@
   .e-ac-item { padding: 6px 12px; cursor: pointer; font-size: 15px; border-bottom: 1px solid #f0f0f0; }
   .e-ac-item:hover, .e-ac-item.hi { background: #eef5f1; }
   .ebtn.ebtn-edit { background: #fff; color: #555; border: 1px solid #ccd; }
+  .e-todo.e-todo-pb { border-left: 4px solid #e08a1e; background: #fffaf2; }
   .e-todo.e-todo-hold { background: #eef4ff; border-color: #b9cdf3; border-left-color: #4a78c9; }
   .e-holdhist { margin-top: 12px; }
   .e-holdhist summary { cursor: pointer; color: #2f4f8f; font-weight: bold; padding: 4px 0; }
@@ -1239,7 +1240,7 @@
     return clean(out);
   }
   /** เงินรอจ่าย (pc_holds) — ถ้ายังไม่ได้รัน update-holds.sql จะซ่อนเมนูนี้ไว้ ระบบอื่นใช้ได้ปกติ */
-  var HOLDS_OK = false, HP_ROWS = [];
+  var HOLDS_OK = false, HP_ROWS = [], PB_OK = false;
   /** รายชื่อพนักงาน (ชุดเดียวกับในตั้งค่า → พนักงาน LINE) ไว้ให้เลือกชื่อคนเบิก */
   async function fetchStaffList() {
     try {
@@ -1247,6 +1248,67 @@
       if (res.error) return S.staff || [];
       return clean(res.data || []).filter(function (x) { return x.Active !== false && String(x.Name || '').trim(); });
     } catch (e) { return S.staff || []; }
+  }
+  /** บิลรอจ่ายจากเงินสดย่อย (ตั้งหนี้จากใบวางบิล PLAYLST2) */
+  async function fetchPBills() {
+    try {
+      var res = await sb().from('pc_bills').select('*').order('BillId');
+      if (res.error) { PB_OK = false; return []; }
+      PB_OK = true; return clean(res.data || []);
+    } catch (e) { PB_OK = false; return []; }
+  }
+  function pbPending() {
+    return (S.pbills || []).filter(function (b) { return b.Status === 'รอจ่าย'; })
+      .sort(function (a, b) { return String(a.DueDate) < String(b.DueDate) ? -1 : String(a.DueDate) > String(b.DueDate) ? 1 : 0; });
+  }
+  function pbById(id) { return (S.pbills || []).filter(function (b) { return b.BillId === id; })[0]; }
+  function pbDue(b) {
+    var d = String(b.DueDate || '').slice(0, 10); if (!d) return '';
+    var n = Math.round((new Date(d + 'T00:00:00') - new Date(S.today + 'T00:00:00')) / 86400000);
+    return n < 0 ? '<span class="e-late">เลยกำหนด ' + (-n) + ' วัน</span>' : n === 0 ? '<span class="e-late">ครบกำหนดวันนี้</span>' : n <= 3 ? '<b style="color:#b35c00">อีก ' + n + ' วัน</b>' : '<span class="e-muted">อีก ' + n + ' วัน</span>';
+  }
+  function pbCsvParse(t) {
+    var out = [], row = [], f = '', q = false;
+    for (var i = 0; i < t.length; i++) {
+      var c = t[i];
+      if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+      else if (c === '"') q = true;
+      else if (c === ',') { row.push(f); f = ''; }
+      else if (c === '\n') { row.push(f.replace(/\r$/, '')); out.push(row); row = []; f = ''; }
+      else f += c;
+    }
+    if (f !== '' || row.length) { row.push(f.replace(/\r$/, '')); out.push(row); }
+    return out;
+  }
+  /** อ่าน PLAYLST2.CSV (รายงานใบรับวางบิลซื้อ Autoflight, windows-874) → ใบวางบิล + บิลย่อย */
+  function pbParse(buf) {
+    var text = null;
+    ['windows-874', 'utf-8'].some(function (enc) { var t = new TextDecoder(enc).decode(buf).replace(/^﻿/, ''); if (t.indexOf('subhdlevel') >= 0) { text = t; return true; } return false; });
+    if (!text) throw new Error('ไม่ใช่ไฟล์ PLAYLST2 (ใบรับวางบิลซื้อ)');
+    var all = pbCsvParse(text), h = all[0].map(function (x) { return x.trim(); }), ix = function (n) { return h.indexOf(n); };
+    ['appdate', 'recedate', 'layno', 'name', 'amt', 'subhdlevel'].forEach(function (n) { if (ix(n) < 0) throw new Error('ไม่ใช่ไฟล์ PLAYLST2 (ไม่พบคอลัมน์ ' + n + ')'); });
+    var dmy = function (v) { var m = String(v || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : ''; };
+    var nm = function (v) { return Number(String(v || '').replace(/,/g, '')) || 0; };
+    var bills = [], cur = null, period = '';
+    for (var i = 1; i < all.length; i++) {
+      var r = all[i], lvl = Number(r[ix('subhdlevel')]), name = (r[ix('name')] || '').trim(), ref = String(r[ix('layno')] || '').trim();
+      var msg = ix('subheadmsg') >= 0 ? r[ix('subheadmsg')] || '' : '';
+      if (lvl === 0 && msg.indexOf('ตั้งแต่วันที่') >= 0) period = msg.trim();
+      if (lvl === 1 && name && ref) {
+        if (!cur || cur.ref !== ref) { cur = { ref: ref, vendor: name.replace(/\s+/g, ' '), vendorCode: ix('code') >= 0 ? String(r[ix('code')] || '').trim() : '', amount: nm(r[ix('amt')]), docDate: dmy(r[ix('recedate')]), dueDate: dmy(r[ix('appdate')]), subs: [] }; bills.push(cur); }
+      } else if (lvl === 2 && cur && ix('invreftype') >= 0 && String(r[ix('invreftype')] || '').trim() && nm(r[ix('invamt')]) > 0) {
+        cur.subs.push(String(r[ix('invreftype')]).trim() + ' ' + String(r[ix('invcode')] || '').trim() + (String(r[ix('invrefno')] || '').trim() ? ' (บิล ' + String(r[ix('invrefno')]).trim() + ')' : '') + ' ' + money(nm(r[ix('invamt')])));
+      } else if (lvl !== 2) cur = (lvl === 1 && name && ref) ? cur : null;
+    }
+    bills.forEach(function (b) { b.detail = b.subs.join(' · '); b.dup = (S.pbills || []).some(function (x) { return x.Ref === b.ref && Math.abs(num(x.Amount) - b.amount) < 0.005 && x.Status !== 'ยกเลิก'; }); });
+    return { bills: bills, period: period };
+  }
+  function pbPrevHtml(s) {
+    var it = s.items || [], d = s.dups || [];
+    return '<div class="e-hint">' + esc(s.period || '') + '<br>ใบใหม่ <b>' + it.length + '</b> ใบ' + (d.length ? ' · ซ้ำกับที่ตั้งไว้แล้ว (ข้าม) ' + d.length + ' ใบ' : '') + '</div>' +
+      (it.length ? '<table class="e-recent"><thead><tr><th>นัดจ่าย</th><th>ผู้รับเงิน</th><th>ใบวางบิล</th><th class="r">บาท</th></tr></thead><tbody>' + it.map(function (b) {
+        return '<tr><td class="nowrap">' + thDate(b.dueDate) + '</td><td>' + esc(b.vendor) + (b.detail ? '<div class="e-muted e-small">' + esc(b.detail) + '</div>' : '') + '</td><td class="e-small nowrap">' + esc(b.ref) + '</td><td class="r">' + money(b.amount) + '</td></tr>';
+      }).join('') + '</tbody></table><div class="e-muted e-small">กด "บันทึก" ด้านล่างเพื่อตั้งบิลทั้งหมดนี้</div>' : '');
   }
   function staffLabel(x) { return x.Name + (x.Nick ? ' (' + x.Nick + ')' : ''); }
   async function fetchHolds() {
@@ -1290,7 +1352,7 @@
         if (fn === 'getAuditLog') await loadData(['AuditLog'], true);
         await loadData(CORE_TABLES, fn === 'getInitialData');
         var rd = JSON.parse(JSON.stringify(CORE.read[fn](arg)));
-        if (fn === 'getInitialData') { rd.holds = await fetchHolds(); rd.staff = await fetchStaffList(); }
+        if (fn === 'getInitialData') { rd.holds = await fetchHolds(); rd.staff = await fetchStaffList(); rd.pbills = await fetchPBills(); }
         return rd;
       }
       var payload = arg || {}, extra = null;
@@ -1304,7 +1366,7 @@
       var out = res.data;
       await loadData(CORE_TABLES, true);
       S.freshInit = JSON.parse(JSON.stringify(CORE.read.getInitialData()));
-      S.freshInit.holds = await fetchHolds();
+      S.freshInit.holds = await fetchHolds(); S.freshInit.pbills = await fetchPBills(); S.freshInit.staff = S.staff;
       if (extra) { out = Object.assign(extra, out); }
       return out;
     } catch (e) {
@@ -1485,6 +1547,7 @@
     S.dash = d.dashboard;
     S.holds = d.holds || S.holds || [];
     S.staff = d.staff || S.staff || [];
+    S.pbills = d.pbills || S.pbills || [];
     $('#brand').textContent = 'เงินสดย่อย — ' + (S.settings.companyName || '');
     $('#user').textContent = S.user;
     $('#app-version').textContent = 'เวอร์ชัน ' + d.version;
@@ -2803,9 +2866,15 @@
       eAct('delivery', '🛵', 'จ่ายค่ารถส่งงาน', 'ให้พนักงานขี่รถไปส่งของ (ไม่มีบิล)') +
       eAct('topup', '🏦', 'เบิกเงินเข้ากองกลาง', 'จากบริษัท / ลูกค้าจ่ายเงินสด') +
       (HOLDS_OK ? eAct('holdin', '💼', 'รับเงินมาจ่ายแทนบริษัท', 'เช่น ขึ้นเช็คเงินสดมาจ่ายค่าเช่าบ้าน') : '') +
+      (PB_OK ? eAct('pbin', '🧾', 'ตั้งบิลรอจ่าย (ใบวางบิล)', 'ค่าโทรศัพท์ ค่าอินเทอร์เน็ต ที่จะเอาเงินกองกลางไปจ่าย · นำเข้า PLAYLST2 ได้') : '') +
       eAct('count', '🪙', 'นับเงินก่อนกลับบ้าน', 'ทำทุกเย็น') +
       eAct('report', '📄', 'เงินใกล้หมด ขอเติม', 'ทำรายงานส่งหัวหน้า') + '</div>';
     var todo = '';
+    pbPending().forEach(function (b) {
+      todo += '<div class="e-todo e-todo-pb" data-id="' + esc(b.BillId) + '"><span>🧾 <b>บิลรอจ่าย</b>: ' + esc(b.Vendor) + ' — <b>' + money(b.Amount) + ' บาท</b> · นัดจ่าย ' + thDate(b.DueDate) + ' ' + pbDue(b) +
+        (b.Ref ? ' <span class="e-muted e-small">' + esc(b.Ref) + '</span>' : '') + (b.Note ? ' <span class="e-muted e-small">· ' + esc(b.Note) + '</span>' : '') + '</span><span class="nowrap">' +
+        '<button type="button" class="ebtn ebtn-sm ebtn-edit" data-e="pbedit" data-v="' + esc(b.BillId) + '">✏️ แก้ไข</button> <button type="button" class="ebtn ebtn-sm" data-e="pbpay" data-v="' + esc(b.BillId) + '">จ่ายแล้ว</button></span></div>';
+    });
     holdsPending().forEach(function (h) {
       var n = daysSince(h.ReceivedDate);
       var used = holdUsed(h);
@@ -2840,7 +2909,7 @@
     b.innerHTML = html;
     window.scrollTo(0, 0);
   }
-  var TONE = { holdin: 'blue', holdpay: 'green', delivery: 'green', advance: 'green', bill: 'blue', billfor: 'blue', reimb: 'purple', topup: 'teal', count: 'amber', report: 'coral', give: 'green', repay: 'purple' };
+  var TONE = { pbin: 'amber', pbpay: 'green', holdin: 'blue', holdpay: 'green', delivery: 'green', advance: 'green', bill: 'blue', billfor: 'blue', reimb: 'purple', topup: 'teal', count: 'amber', report: 'coral', give: 'green', repay: 'purple' };
   function eAct(key, ico, t, sub) {
     return '<button type="button" class="e-act tone-' + TONE[key] + '" data-e="' + key + '"><span class="e-ico">' + ico + '</span><span><span class="e-act-t">' + t + '</span><br><span class="e-act-s">' + esc(sub) + '</span></span></button>';
   }
@@ -2992,6 +3061,15 @@
   function holdsPending() { return (S.holds || []).filter(function (h) { return h.Status !== 'ยกเลิก' && holdRemain(h) > 0; }); }
   function holdsTotal() { return r2(holdsPending().reduce(function (a, h) { return a + holdRemain(h); }, 0)); }
   function payLine(x) { return isFundPay(x) ? 'เงินเหลือ เข้ากองกลาง' + (x.TopupId ? ' (' + x.TopupId + ')' : '') : (x.PaidFor || '') + ' → ' + (x.PaidTo || ''); }
+  async function pbCancel(id) {
+    var b = pbById(id); if (!b) return;
+    var reason = await uiPrompt('ยกเลิกบิลรอจ่าย ' + b.Vendor + ' ' + money(b.Amount) + ' บาท\n(เช่น บันทึกซ้ำ / จ่ายจากบัญชีบริษัทแทน)\nเขียนเหตุผล:', 'เหตุผล', 'ยกเลิกบิล');
+    if (reason === null) return;
+    setBusy(true);
+    try { await call('billCancel', { billId: id, reason: reason, clientRequestId: rid() }); E.form = null; E.dirty = false; easyDone('ยกเลิกบิล ' + esc(b.Vendor) + ' แล้ว'); }
+    catch (e) { toast(e.message, 'err'); }
+    finally { setBusy(false); }
+  }
   async function delHoldPay(id) {
     var x = payById(id); if (!x) { toast('ไม่พบรายการ — กดรีเฟรชแล้วลองใหม่', 'err'); return; }
     var reason = await uiPrompt('ลบรายการ' + (isFundPay(x) ? 'เงินเหลือเข้ากองกลาง' : 'จ่าย') + ' ' + id + ' (' + money(x.Amount) + ' บาท)\n' +
@@ -3364,6 +3442,117 @@
       }, { rid: rid(), source: 'ถอนจากธนาคาร', holder: /^\[ตัวอย่าง\]/.test(S.settings.custodianName || '') ? '' : (S.settings.custodianName || '') });
     },
 
+    pbin: function () {
+      eForm({
+        title: '🧾 ตั้งบิลรอจ่าย (จ่ายจากเงินสดย่อย)', tone: 'amber', wait: true, submitLabel: '✓ บันทึก',
+        html: function (s) {
+          return '<div class="e-hint">ใบวางบิลค่าโทรศัพท์ ค่าอินเทอร์เน็ต ฯลฯ ที่จะ<b>เอาเงินกองกลางไปจ่าย</b> — ตั้งไว้ก่อน หน้าแรกจะเตือนจนกว่าจะกด "จ่ายแล้ว"<br>' +
+            '<span class="e-small">ยังไม่หักเงินกองกลางตอนนี้ · ตอนกดจ่ายแล้ว ระบบสร้างรายการเบิก (PE) พร้อมเลขที่ใบเสร็จให้เอง</span></div>' +
+            '<h3 class="e-h3">📥 นำเข้าจากไฟล์ Autoflight (PLAYLST2.CSV — ใบรับวางบิล เล่ม 2)</h3>' +
+            '<button type="button" class="ebtn" data-e="pbfile">📂 เลือกไฟล์ PLAYLST2.CSV</button><input type="file" id="pb-file" accept=".csv,.CSV" style="display:none">' +
+            '<div id="pb-prev" style="margin-top:8px">' + (s.items ? pbPrevHtml(s) : '') + '</div>' +
+            '<h3 class="e-h3" style="margin-top:18px">หรือ เพิ่มเองทีละใบ</h3>' +
+            fRow('จ่ายให้ใคร (ผู้จำหน่าย)', '<input class="e-in" id="pb-vendor" maxlength="200" placeholder="เช่น ทรู อินเทอร์เน็ต" value="' + esc(s.vendor || '') + '">') +
+            fRow('เลขที่ใบวางบิล <span class="e-muted e-small">(ถ้ามี)</span>', '<input class="e-in e-in-sm" id="pb-ref" maxlength="60" placeholder="เช่น PL02/69120003" value="' + esc(s.ref || '') + '">') +
+            fMoney('ยอดเงิน', 'pb-amt', s.amount) + fDate('วันนัดจ่าย', 'pb-due', s.due) +
+            fNote('หมายเหตุ <span class="e-muted e-small">(ไม่ใส่ก็ได้)</span>', 'pb-note', s.note);
+        },
+        after: function (s) {
+          var fi = $('#pb-file'); if (!fi) return;
+          fi.addEventListener('change', async function () {
+            var f = fi.files[0]; if (!f) return;
+            try {
+              var r = pbParse(await f.arrayBuffer());
+              s.items = r.bills.filter(function (b) { return !b.dup; }); s.dups = r.bills.filter(function (b) { return b.dup; }); s.period = r.period;
+              $('#pb-prev').innerHTML = pbPrevHtml(s); E.dirty = true; wErr('');
+            } catch (e) { wErr(e.message); }
+          });
+        },
+        read: function (s) {
+          if (s.items && s.items.length) return null;
+          s.vendor = val('pb-vendor'); s.ref = val('pb-ref'); s.due = val('pb-due'); s.note = val('pb-note');
+          if (!s.vendor) return s.items ? 'ในไฟล์ไม่มีใบใหม่ (ซ้ำกับที่ตั้งไว้แล้วทั้งหมด) — หรือกรอกเพิ่มเองด้านล่าง' : 'เลือกไฟล์ PLAYLST2.CSV หรือกรอกชื่อผู้รับเงินด้านล่าง';
+          var m = readMoney('pb-amt', 'ยอดเงิน'); if (m.err) return m.err; s.amount = m.v;
+          if (!s.due) return 'กรุณาใส่วันนัดจ่าย';
+          return null;
+        },
+        confirm: function (s) {
+          if (s.items && s.items.length) return 'ยืนยัน ตั้งบิลรอจ่าย ' + s.items.length + ' ใบ รวม ' + money(s.items.reduce(function (a, b) { return a + b.amount; }, 0)) + ' บาท?\n\n' +
+            s.items.map(function (b) { return '• ' + b.vendor + ' ' + money(b.amount) + ' (นัดจ่าย ' + thDate(b.dueDate) + ')'; }).join('\n');
+          return 'ยืนยัน ตั้งบิลรอจ่าย\n' + s.vendor + ' ' + money(s.amount) + ' บาท\nนัดจ่าย ' + thDate(s.due) + '?';
+        },
+        save: async function (s) {
+          if (s.items && s.items.length) {
+            var r = await call('billImport', { items: s.items.map(function (b) { return { ref: b.ref, vendor: b.vendor, vendorCode: b.vendorCode, amount: b.amount, docDate: b.docDate, dueDate: b.dueDate, detail: b.detail }; }), clientRequestId: s.rid });
+            easyDone('ตั้งบิลรอจ่ายแล้ว ' + r.added + ' ใบ' + (r.skipped ? ' (ซ้ำ ข้าม ' + r.skipped + ' ใบ)' : '') + '<br><span class="e-muted">หน้าแรกจะเตือนตามวันนัดจ่าย · จ่ายแล้วกด "จ่ายแล้ว" ที่บิลนั้น</span>');
+          } else {
+            await call('billAdd', { vendor: s.vendor, ref: s.ref, amount: s.amount, dueDate: s.due, note: s.note, clientRequestId: s.rid });
+            easyDone('ตั้งบิลรอจ่าย ' + esc(s.vendor) + ' ' + money(s.amount) + ' บาท แล้ว');
+          }
+        }
+      }, { rid: rid(), due: S.today });
+    },
+
+    pbpay: function (id) {
+      var b = pbById(id);
+      if (!b || b.Status !== 'รอจ่าย') { toast('ไม่พบบิลนี้ หรือจ่ายไปแล้ว — กดรีเฟรชแล้วลองใหม่', 'err'); return; }
+      var cust = S.settings.custodianName && String(S.settings.custodianName).indexOf('[ตัวอย่าง]') !== 0 ? S.settings.custodianName : '';
+      eForm({
+        title: '🧾 จ่ายบิลจากเงินกองกลาง', tone: 'green', wait: true, submitLabel: '✓ บันทึกจ่าย',
+        html: function (s) {
+          return '<table class="e-sum"><tr><th>จ่ายให้</th><td><b>' + esc(b.Vendor) + '</b></td></tr><tr><th>ยอดเงิน</th><td><b style="font-size:17px">' + money(b.Amount) + ' บาท</b></td></tr>' +
+            '<tr><th>ใบวางบิล</th><td>' + esc(b.Ref || '-') + ' · นัดจ่าย ' + thDate(b.DueDate) + '</td></tr>' + (b.Detail ? '<tr><th>บิลย่อย</th><td class="e-small">' + esc(b.Detail).replace(/ · /g, '<br>') + '</td></tr>' : '') + '</table>' +
+            fWhat('จ่ายค่าอะไร?', s) +
+            fRow('เลขที่ใบเสร็จ', '<input class="e-in e-in-sm" id="e-rcpt" maxlength="60" placeholder="ดูจากใบเสร็จที่ได้มา" value="' + esc(s.receiptNo || '') + '">', 'ถ้าใบเสร็จไม่มีเลขที่ พิมพ์ว่า "ไม่มีเลขที่"') +
+            fDate('วันที่จ่าย', 'e-date') +
+            fName('ใครเอาเงินไปจ่าย?', { requester: s.who || '' }) +
+            '<div class="e-muted e-small">ระบบจะหักเงินกองกลาง ' + money(b.Amount) + ' บาท และสร้างรายการเบิก (ปิดรายการเลย) พร้อมพิมพ์ใบสำคัญจ่ายได้</div>' +
+            '<div style="margin-top:12px"><button type="button" class="ebtn-link" style="margin-left:0;color:#c0392b" data-e="pbcancel" data-v="' + esc(b.BillId) + '">ไม่ได้จ่ายจากเงินสดย่อย / บันทึกผิด? ยกเลิกบิลนี้</button></div>';
+        },
+        read: function (s) {
+          s.description = val('e-desc') || b.Vendor;
+          if (!s.category) return 'กรุณาเลือกว่าเป็นค่าอะไร (หมวด)';
+          s.receiptNo = val('e-rcpt'); if (!s.receiptNo) return 'กรุณาใส่เลขที่ใบเสร็จ (ถ้าไม่มีเลขที่ พิมพ์ว่า "ไม่มีเลขที่")';
+          s.date = val('e-date') || S.today;
+          if (s.date > S.today) return 'วันที่จ่ายต้องไม่เป็นวันในอนาคต';
+          if (S.dash && S.dash.round && s.date < String(S.dash.round.StartDate).slice(0, 10)) return 'วันที่จ่ายต้องไม่ก่อนวันเริ่มรอบ (' + thDate(S.dash.round.StartDate) + ')';
+          s.who = val('e-name'); if (!s.who) return 'กรุณาใส่ชื่อคนที่เอาเงินไปจ่าย';
+          return null;
+        },
+        confirm: function (s) { return 'ยืนยัน จ่ายบิลจากเงินกองกลาง\n\n' + b.Vendor + ' ' + money(b.Amount) + ' บาท\nค่า: ' + s.description + ' (' + s.category + ')\nใบเสร็จเลขที่: ' + s.receiptNo + '\nวันที่: ' + thDate(s.date); },
+        save: async function (s) {
+          var r = await call('billPay', { billId: b.BillId, paidDate: s.date, receiptNo: s.receiptNo, category: s.category, description: s.description, requester: s.who, clientRequestId: s.rid });
+          easyDone('จ่ายบิล ' + esc(b.Vendor) + ' ' + money(b.Amount) + ' บาท แล้ว<br>เลขที่รายการ <b>' + esc(r.txnId) + '</b><br><span class="e-muted">พิมพ์ใบสำคัญจ่าย แล้วเย็บกับใบเสร็จ</span>', '', r.txnId);
+        }
+      }, { rid: rid(), who: cust, description: b.Vendor });
+    },
+
+    pbedit: function (id) {
+      var b = pbById(id);
+      if (!b || b.Status !== 'รอจ่าย') { toast('ไม่พบบิลนี้ หรือจ่ายไปแล้ว — กดรีเฟรชแล้วลองใหม่', 'err'); return; }
+      eForm({
+        title: '✏️ แก้ไขบิลรอจ่าย', tone: 'amber', wait: true, submitLabel: '✓ บันทึกการแก้ไข',
+        html: function (s) {
+          return fRow('จ่ายให้ใคร (ผู้จำหน่าย)', '<input class="e-in" id="pb-vendor" maxlength="200" value="' + esc(s.vendor) + '">') +
+            fRow('เลขที่ใบวางบิล', '<input class="e-in e-in-sm" id="pb-ref" maxlength="60" value="' + esc(s.ref) + '">') +
+            fMoney('ยอดเงิน', 'pb-amt', s.amount) + fDate('วันนัดจ่าย', 'pb-due', s.due) +
+            fNote('หมายเหตุ', 'pb-note', s.note) +
+            '<div style="margin-top:12px"><button type="button" class="ebtn-link" style="margin-left:0;color:#c0392b" data-e="pbcancel" data-v="' + esc(b.BillId) + '">ยกเลิกบิลนี้</button></div>';
+        },
+        read: function (s) {
+          s.vendor = val('pb-vendor'); if (!s.vendor) return 'กรุณาใส่ชื่อผู้รับเงิน';
+          s.ref = val('pb-ref'); s.due = val('pb-due'); s.note = val('pb-note');
+          var m = readMoney('pb-amt', 'ยอดเงิน'); if (m.err) return m.err; s.amount = m.v;
+          if (!s.due) return 'กรุณาใส่วันนัดจ่าย';
+          return null;
+        },
+        confirm: function (s) { return 'บันทึกการแก้ไขบิล ' + s.vendor + ' ' + money(s.amount) + ' บาท นัดจ่าย ' + thDate(s.due) + '?'; },
+        save: async function (s) {
+          await call('billEdit', { billId: b.BillId, vendor: s.vendor, ref: s.ref, amount: s.amount, dueDate: s.due, note: s.note, clientRequestId: s.rid });
+          easyDone('แก้ไขบิล ' + esc(s.vendor) + ' แล้ว');
+        }
+      }, { rid: rid(), vendor: b.Vendor, ref: b.Ref || '', amount: b.Amount, due: String(b.DueDate || '').slice(0, 10), note: b.Note || '' });
+    },
     holdedit: function (id) {
       var h = holdById(id);
       if (!h || h.Status === 'ยกเลิก') { toast('ไม่พบรายการนี้ หรือถูกยกเลิกแล้ว — กดรีเฟรชแล้วลองใหม่', 'err'); return; }
@@ -3900,6 +4089,10 @@
       if (a === 'holdprint') { printHoldCover(v); return; }
       if (a === 'holdcancel') { cancelHold(v); return; }
       if (a === 'holdedit') { EASY.holdedit(v || id); return; }
+      if (a === 'pbpay') { EASY.pbpay(v || id); return; }
+      if (a === 'pbedit') { EASY.pbedit(v || id); return; }
+      if (a === 'pbcancel') { pbCancel(v); return; }
+      if (a === 'pbfile') { var fi = $('#pb-file'); if (fi) { fi.value = ''; fi.click(); } return; }
       if (a === 'payedit') { EASY.payedit(v); return; }
       if (a === 'paydel') { delHoldPay(v); return; }
       if (a === 'holdfund') { EASY.holdfund(v || id); return; }
@@ -4301,6 +4494,12 @@ function printVouchers(list, mode){
           return '<tr><td class="nowrap">' + thDate(t.RequestDate) + '</td><td><b>' + esc(t.Requester) + '</b></td><td>' + esc(t.Description) + '</td><td class="r e-owe-amt">' + money(t.RequestedAmount) + '</td><td>' + (n ? n + ' วัน' : 'วันนี้') + '</td></tr>';
         }).join('') + '</tbody></table></div>';
     }
+    var pbp = pbPending();
+    if (PB_OK && pbp.length) html += '<div class="e-panel tone-amber"><div class="e-panel-t">🧾 บิลรอจ่ายจากเงินสดย่อย · ' + pbp.length + ' ใบ รวม <b>' + money(pbp.reduce(function (a, b) { return a + num(b.Amount); }, 0)) + ' บาท</b> <span class="e-muted e-small">(ยังไม่หักจากกองกลาง จนกว่าจะกดจ่ายแล้ว)</span></div>' +
+      '<table class="e-recent"><thead><tr><th>นัดจ่าย</th><th>ผู้รับเงิน</th><th>ใบวางบิล</th><th class="r">บาท</th><th></th></tr></thead><tbody>' + pbp.map(function (b) {
+        return '<tr><td class="nowrap">' + thDate(b.DueDate) + '<div class="e-small">' + pbDue(b) + '</div></td><td>' + esc(b.Vendor) + (b.Note ? '<div class="e-muted e-small">' + esc(b.Note) + '</div>' : '') + '</td><td class="e-small">' + esc(b.Ref) + '</td><td class="r"><b>' + money(b.Amount) + '</b></td>' +
+          '<td class="nowrap"><button type="button" class="e-mini" data-e="pbedit" data-v="' + esc(b.BillId) + '">✏️</button> <button type="button" class="e-mini" style="background:#e6f6ec;color:#1d7a43" data-e="pbpay" data-v="' + esc(b.BillId) + '">✔ จ่ายแล้ว</button></td></tr>';
+      }).join('') + '</tbody></table></div>';
     html += holdsDashPanel();
     if (pct !== null) {
       html += '<div class="e-panel"><div class="e-panel-t">เงินในลิ้นชักเทียบวงเงิน ' + money(target) + ' บาท</div>' +

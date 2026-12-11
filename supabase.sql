@@ -1397,5 +1397,194 @@ end $$;
 grant execute on function pc_api(text, jsonb) to authenticated;
 
 
+-- ===== บิลรอจ่ายจากเงินสดย่อย (เหมือน update-pc-bills.sql) =====
+-- =====================================================================
+-- อัปเดต: บิลรอจ่ายจากเงินสดย่อย (ค่าโทรศัพท์ ค่าอินเทอร์เน็ต ฯลฯ ที่เอาเงินกองกลางไปจ่าย)
+-- นำเข้าจาก PLAYLST2.CSV (ใบรับวางบิลเล่ม 2) หรือเพิ่มเอง → ขึ้นเตือนที่หน้าแรกจนกว่าจะกด "จ่ายแล้ว"
+-- กดจ่ายแล้ว = ระบบสร้างรายการเบิกเงินสดย่อย (PE...) ให้ พร้อมเลขที่ใบเสร็จ
+-- รันใน Supabase → SQL Editor (รันซ้ำได้ ไม่เสียข้อมูล)
+-- =====================================================================
+
+create table if not exists pc_bills (
+  "BillId" text primary key,                 -- B-0001
+  "Ref" text not null default '',             -- เลขที่ใบรับวางบิล เช่น PL02/69120001
+  "Vendor" text not null default '',
+  "VendorCode" text not null default '',
+  "DocDate" date,                             -- วันที่รับวางบิล
+  "DueDate" date,                             -- วันนัดจ่าย
+  "Amount" numeric(14,2) not null default 0,
+  "Detail" text not null default '',          -- บิลย่อย (BV / เลขที่บิล)
+  "Note" text not null default '',
+  "Status" text not null default 'รอจ่าย',    -- รอจ่าย / จ่ายแล้ว / ยกเลิก
+  "TxnId" text not null default '',           -- รายการเงินสดย่อยที่จ่าย (PE...)
+  "PaidDate" date,
+  "ReceiptNo" text not null default '',
+  "CancelReason" text not null default '',
+  "Source" text not null default 'เพิ่มเอง',
+  "CreatedAt" text not null default '',
+  "CreatedBy" text not null default ''
+);
+alter table pc_bills enable row level security;
+revoke all on pc_bills from anon, authenticated;
+grant select on pc_bills to authenticated;
+drop policy if exists pc_read on pc_bills;
+create policy pc_read on pc_bills for select to authenticated using (true);
+
+create or replace function pc_bill_insert(it jsonb, src text, usr text) returns text language plpgsql as $$
+declare id text; amt numeric; ref text := pc_txt(it->>'ref', 'เลขที่ใบวางบิล', 60);
+begin
+  amt := pc_money(it->>'amount', 'ยอดเงิน');
+  if amt <= 0 then perform pc_err('ยอดเงินต้องมากกว่า 0'); end if;
+  if ref <> '' and exists(select 1 from pc_bills where "Ref" = ref and "Amount" = amt and "Status" <> 'ยกเลิก') then return null; end if;   -- ซ้ำ ข้าม
+  id := pc_next_id('B', 4, 'pc_bills', 'BillId');
+  insert into pc_bills("BillId", "Ref", "Vendor", "VendorCode", "DocDate", "DueDate", "Amount", "Detail", "Note", "Source", "CreatedAt", "CreatedBy")
+  values (id, ref, pc_req(it->>'vendor', 'ชื่อผู้รับเงิน / ผู้จำหน่าย', 200), pc_txt(it->>'vendorCode', 'รหัสผู้จำหน่าย', 60),
+          nullif(btrim(coalesce(it->>'docDate', '')), '')::date, pc_date(it->>'dueDate', 'วันนัดจ่าย'), amt,
+          pc_txt(it->>'detail', 'รายละเอียดบิล', 1000), pc_txt(it->>'note', 'หมายเหตุ', 500), src, pc_now(), usr);
+  return id;
+end $$;
+
+-- เพิ่มบิลเอง 1 ใบ
+create or replace function pc_bill_add(p jsonb, usr text) returns jsonb language plpgsql as $$
+declare id text;
+begin
+  id := pc_bill_insert(p, 'เพิ่มเอง', usr);
+  if id is null then perform pc_err('มีใบวางบิลเลขที่นี้ ยอดนี้ อยู่แล้ว'); end if;
+  perform pc_audit(usr, 'เพิ่มบิลรอจ่าย', 'Bill', id, p);
+  return jsonb_build_object('billId', id);
+end $$;
+
+-- นำเข้าจาก PLAYLST2 (หลายใบ) · ซ้ำ (เลขที่ + ยอด) ข้ามให้
+create or replace function pc_bill_import(p jsonb, usr text) returns jsonb language plpgsql as $$
+declare it jsonb; id text; added int := 0; skipped int := 0;
+begin
+  if jsonb_typeof(p->'items') <> 'array' then perform pc_err('ไม่มีรายการให้นำเข้า'); end if;
+  for it in select * from jsonb_array_elements(p->'items') loop
+    id := pc_bill_insert(it, 'นำเข้า PLAYLST2', usr);
+    if id is null then skipped := skipped + 1; else added := added + 1; end if;
+  end loop;
+  perform pc_audit(usr, 'นำเข้าบิลรอจ่าย', 'Bill', '', jsonb_build_object('added', added, 'skipped', skipped));
+  return jsonb_build_object('added', added, 'skipped', skipped);
+end $$;
+
+-- จ่ายแล้ว: สร้างรายการเงินสดย่อย (จ่ายจากกองกลาง ปิดรายการทันที) แล้วผูกกับบิล
+create or replace function pc_bill_pay(p jsonb, usr text) returns jsonb language plpgsql as $$
+declare b pc_bills; d date; rc text; res jsonb; tid text; who text;
+begin
+  select * into b from pc_bills where "BillId" = btrim(coalesce(p->>'billId', '')) for update;
+  if not found then perform pc_err('ไม่พบบิลนี้ — รีเฟรชแล้วลองใหม่'); end if;
+  if b."Status" <> 'รอจ่าย' then perform pc_err(case when b."Status" = 'จ่ายแล้ว' then 'บิลนี้จ่ายไปแล้ว' else 'บิลนี้ถูกยกเลิกแล้ว' end); end if;
+  d := pc_date(p->>'paidDate', 'วันที่จ่าย');
+  rc := pc_req(p->>'receiptNo', 'เลขที่ใบเสร็จ', 60);
+  who := coalesce(nullif(btrim(p->>'requester'), ''), nullif(pc_setting('custodianName'), ''), usr);
+  res := pc_create_txn(jsonb_build_object(
+    'txnType', 'reimburse', 'requestDate', d::text, 'requester', who,
+    'description', coalesce(nullif(btrim(p->>'description'), ''), b."Vendor") || case when b."Ref" <> '' then ' (ใบวางบิล ' || b."Ref" || ')' else '' end,
+    'category', p->>'category', 'requestedAmount', b."Amount"::text,
+    'docStatus', 'ครบแล้ว', 'voucherNo', rc, 'payee', b."Vendor", 'docLocation', '',
+    'note', 'จ่ายบิลรอจ่าย ' || b."BillId", 'payNow', true, 'paidDate', d::text, 'payChannel', coalesce(nullif(p->>'payChannel', ''), 'เงินสด')), usr);
+  tid := res->>'txnId';
+  update pc_bills set "Status" = 'จ่ายแล้ว', "TxnId" = tid, "PaidDate" = d, "ReceiptNo" = rc where "BillId" = b."BillId";
+  perform pc_audit(usr, 'จ่ายบิลรอจ่าย', 'Bill', b."BillId", jsonb_build_object('TxnId', tid, 'ReceiptNo', rc));
+  return jsonb_build_object('billId', b."BillId", 'txnId', tid);
+end $$;
+
+-- แก้ไขบิลที่ยังรอจ่าย
+create or replace function pc_bill_edit(p jsonb, usr text) returns jsonb language plpgsql as $$
+declare b pc_bills; n pc_bills; amt numeric;
+begin
+  select * into b from pc_bills where "BillId" = btrim(coalesce(p->>'billId', '')) for update;
+  if not found then perform pc_err('ไม่พบบิลนี้ — รีเฟรชแล้วลองใหม่'); end if;
+  if b."Status" <> 'รอจ่าย' then perform pc_err(case when b."Status" = 'จ่ายแล้ว' then 'บิลนี้จ่ายไปแล้ว แก้ไม่ได้' else 'บิลนี้ถูกยกเลิกแล้ว' end); end if;
+  amt := pc_money(p->>'amount', 'ยอดเงิน');
+  if amt <= 0 then perform pc_err('ยอดเงินต้องมากกว่า 0'); end if;
+  update pc_bills set "Vendor" = pc_req(p->>'vendor', 'ชื่อผู้รับเงิน / ผู้จำหน่าย', 200), "Ref" = pc_txt(p->>'ref', 'เลขที่ใบวางบิล', 60),
+    "DueDate" = pc_date(p->>'dueDate', 'วันนัดจ่าย'), "Amount" = amt, "Note" = pc_txt(p->>'note', 'หมายเหตุ', 500)
+  where "BillId" = b."BillId" returning * into n;
+  perform pc_audit(usr, 'แก้ไขบิลรอจ่าย', 'Bill', b."BillId", jsonb_build_object('before', to_jsonb(b), 'after', to_jsonb(n)));
+  return to_jsonb(n);
+end $$;
+
+-- ยกเลิกบิล (บันทึกผิด / ไม่ได้จ่ายจากเงินสดย่อย)
+create or replace function pc_bill_cancel(p jsonb, usr text) returns jsonb language plpgsql as $$
+declare b pc_bills; reason text;
+begin
+  select * into b from pc_bills where "BillId" = btrim(coalesce(p->>'billId', '')) for update;
+  if not found then perform pc_err('ไม่พบบิลนี้ — รีเฟรชแล้วลองใหม่'); end if;
+  if b."Status" <> 'รอจ่าย' then perform pc_err(case when b."Status" = 'จ่ายแล้ว' then 'บิลนี้จ่ายไปแล้ว' else 'บิลนี้ถูกยกเลิกแล้ว' end); end if;
+  reason := pc_req(p->>'reason', 'เหตุผล', 500);
+  if char_length(reason) < 3 then perform pc_err('กรุณาระบุเหตุผลให้ชัดเจน'); end if;
+  update pc_bills set "Status" = 'ยกเลิก', "CancelReason" = reason where "BillId" = b."BillId";
+  perform pc_audit(usr, 'ยกเลิกบิลรอจ่าย', 'Bill', b."BillId", jsonb_build_object('reason', reason));
+  return jsonb_build_object('billId', b."BillId");
+end $$;
+
+-- ถ้ารายการเงินสดย่อยที่จ่ายบิลถูกลบ/ยกเลิก → บิลกลับเป็น "รอจ่าย"
+create or replace function pc_bill_unlink_txn(tid text) returns void language plpgsql as $$
+begin
+  update pc_bills b set "Status" = 'รอจ่าย', "TxnId" = '', "PaidDate" = null, "ReceiptNo" = ''
+  where b."TxnId" = tid and b."TxnId" <> ''
+    and not exists(select 1 from pc_txns t where t."TxnId" = tid and t."Status" <> 'ยกเลิก');
+end $$;
+
+create or replace function pc_api(action text, payload jsonb default '{}') returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare usr text; p jsonb := coalesce(payload, '{}'); res jsonb;
+begin
+  usr := pc_user();
+  perform pg_advisory_xact_lock(7311001);   -- ทำทีละรายการ กันตัวเลขชนกัน
+  perform pc_dup(p->>'clientRequestId');
+  res := case action
+    when 'createTransaction' then pc_create_txn(p, usr)
+    when 'payTransaction' then pc_pay_txn(p, usr)
+    when 'recordBill' then pc_record_bill(p, usr)
+    when 'closeTransaction' then pc_close_txn(p, usr)
+    when 'cancelTransaction' then pc_cancel_txn(p, usr)
+    when 'updateTransaction' then pc_update_txn(p, usr)
+    when 'openRound' then pc_open_round_act(p, usr)
+    when 'addTopup' then pc_add_topup(p, usr)
+    when 'addCashCount' then pc_add_count(p, usr)
+    when 'closeRound' then pc_close_round_act(p, usr)
+    when 'createReport' then pc_create_report(p, usr)
+    when 'saveSettings' then pc_save_settings(p, usr)
+    when 'addCategory' then pc_add_category(p, usr)
+    when 'deleteRecord' then pc_delete(p, usr)
+    when 'saveLine' then pc_staff_act(action, p, usr)
+    when 'addStaff' then pc_staff_act(action, p, usr)
+    when 'unbindStaff' then pc_staff_act(action, p, usr)
+    when 'setStaffActive' then pc_staff_act(action, p, usr)
+    when 'holdAdd' then pc_hold_add(p, usr)
+    when 'holdPay' then pc_hold_pay(p, usr)
+    when 'holdFund' then pc_hold_fund(p, usr)
+    when 'holdPayEdit' then pc_hold_pay_edit(p, usr)
+    when 'holdPayDelete' then pc_hold_pay_del(p, usr)
+    when 'holdCancel' then pc_hold_cancel(p, usr)
+    when 'holdEdit' then pc_hold_edit(p, usr)
+    when 'billAdd' then pc_bill_add(p, usr)
+    when 'billImport' then pc_bill_import(p, usr)
+    when 'billPay' then pc_bill_pay(p, usr)
+    when 'billEdit' then pc_bill_edit(p, usr)
+    when 'billCancel' then pc_bill_cancel(p, usr)
+    else null end;
+  if res is null then perform pc_err('ไม่รู้จักคำสั่ง ' || coalesce(action, '')); end if;
+  if action = 'deleteRecord' and coalesce(p->>'kind', '') = 'topup' then perform pc_hold_unlink_topup(btrim(coalesce(p->>'id', ''))); end if;
+  if action = 'deleteRecord' and coalesce(p->>'kind', '') in ('txn', 'transaction') then perform pc_bill_unlink_txn(btrim(coalesce(p->>'id', ''))); end if;
+  if action = 'cancelTransaction' then perform pc_bill_unlink_txn(btrim(coalesce(p->>'txnId', ''))); end if;
+  if action = 'payTransaction' then perform pc_notify_paid(p->>'txnId'); end if;
+  perform pc_check_low();
+  return res;
+end $$;
+
+do $$
+declare f record;
+begin
+  for f in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public' and (p.proname like 'pc\_bill%' or p.proname like 'pc\_hold%') loop
+    execute format('revoke all on function %s from public, anon, authenticated', f.sig);
+  end loop;
+end $$;
+grant execute on function pc_api(text, jsonb) to authenticated;
+
+
 -- เสร็จ
 select 'ติดตั้งระบบเงินสดย่อยเรียบร้อย ✓' as result;

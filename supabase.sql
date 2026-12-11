@@ -1430,6 +1430,27 @@ grant select on pc_bills to authenticated;
 drop policy if exists pc_read on pc_bills;
 create policy pc_read on pc_bills for select to authenticated using (true);
 
+alter table pc_bills add column if not exists "Wht" numeric(14,2) not null default 0;
+alter table pc_bills add column if not exists "Net" numeric(14,2) not null default 0;
+alter table pc_bills add column if not exists "CertNo" text not null default '';
+
+-- ภาษีของรายการเงินสดย่อย (ใช้กับการจ่ายบิล: ยอดก่อน VAT / VAT / หัก ณ ที่จ่ายหลายอัตรา) — ใบสำคัญจ่ายพิมพ์ Dr ค่าใช้จ่าย + ภาษีซื้อ, Cr หัก ณ ที่จ่าย + เงินสด
+create table if not exists pc_txn_tax (
+  "TxnId" text primary key,
+  "Gross" numeric(14,2) not null default 0,     -- ยอดตามใบเสร็จ (รวม VAT)
+  "VatBase" numeric(14,2) not null default 0,   -- ยอดก่อน VAT
+  "Vat" numeric(14,2) not null default 0,       -- ภาษีซื้อ
+  "Wht" numeric(14,2) not null default 0,       -- หัก ณ ที่จ่ายรวม
+  "WhtLines" jsonb not null default '[]',       -- [{label, base, rate, amount}]
+  "CertNo" text not null default '',            -- เลขที่หนังสือรับรอง 50 ทวิ
+  "CreatedAt" text not null default ''
+);
+alter table pc_txn_tax enable row level security;
+revoke all on pc_txn_tax from anon, authenticated;
+grant select on pc_txn_tax to authenticated;
+drop policy if exists pc_read on pc_txn_tax;
+create policy pc_read on pc_txn_tax for select to authenticated using (true);
+
 create or replace function pc_bill_insert(it jsonb, src text, usr text) returns text language plpgsql as $$
 declare id text; amt numeric; ref text := pc_txt(it->>'ref', 'เลขที่ใบวางบิล', 60);
 begin
@@ -1467,9 +1488,48 @@ begin
   return jsonb_build_object('added', added, 'skipped', skipped);
 end $$;
 
+-- คำนวณ VAT / หัก ณ ที่จ่าย (สูงสุด 3 อัตรา) จากยอดรวมตามบิล
+create or replace function pc_tax_calc(gross numeric, p jsonb) returns jsonb language plpgsql as $$
+declare vat numeric; base numeric; wl jsonb := '[]'; w jsonb; wb numeric; wr numeric; wa numeric; wht numeric := 0; net numeric;
+begin
+  vat := coalesce(nullif(btrim(coalesce(p->>'vat', '')), '')::numeric, 0);
+  if vat < 0 then perform pc_err('ภาษีซื้อต้องไม่ติดลบ'); end if;
+  base := round(gross - vat, 2);
+  if base <= 0 then perform pc_err('ยอดก่อน VAT ไม่ถูกต้อง'); end if;
+  if jsonb_typeof(p->'wht') = 'array' then
+    if jsonb_array_length(p->'wht') > 3 then perform pc_err('หัก ณ ที่จ่ายใส่ได้ไม่เกิน 3 อัตรา'); end if;
+    for w in select * from jsonb_array_elements(p->'wht') loop
+      wb := coalesce(nullif(btrim(coalesce(w->>'base', '')), '')::numeric, 0);
+      wr := coalesce(nullif(btrim(coalesce(w->>'rate', '')), '')::numeric, 0);
+      if wb = 0 and wr = 0 then continue; end if;
+      if wb <= 0 or wr <= 0 or wr > 15 then perform pc_err('หัก ณ ที่จ่าย: ยอดเงินและอัตรา % ต้องถูกต้อง'); end if;
+      wa := round(wb * wr / 100, 2); wht := wht + wa;
+      wl := wl || jsonb_build_array(jsonb_build_object('label', left(coalesce(nullif(btrim(w->>'label'), ''), 'ค่าบริการ'), 60), 'base', wb, 'rate', wr, 'amount', wa));
+    end loop;
+  end if;
+  net := round(gross - wht, 2);
+  if net <= 0 then perform pc_err('ยอดจ่ายจริงต้องมากกว่า 0'); end if;
+  return jsonb_build_object('base', base, 'vat', vat, 'wht', wht, 'lines', wl, 'net', net);
+end $$;
+
+-- มีคนจ่ายเงินตัวเองไปก่อน + มี VAT / หัก ณ ที่จ่าย: ยอดเบิกคืน = ยอดบิล − หัก ณ ที่จ่าย
+create or replace function pc_create_txn_tax(p jsonb, usr text) returns jsonb language plpgsql as $$
+declare gross numeric; tc jsonb; res jsonb;
+begin
+  gross := pc_money(p->>'gross', 'ยอดรวมตามบิล');
+  tc := pc_tax_calc(gross, p);
+  res := pc_create_txn(p || jsonb_build_object('requestedAmount', (tc->>'net'),
+           'note', trim(both ' ·' from coalesce(p->>'note', '') || case when (tc->>'wht')::numeric > 0 then ' · ยอดบิล ' || to_char(gross, 'FM999,999,990.00') || ' หัก ณ ที่จ่าย ' || to_char((tc->>'wht')::numeric, 'FM999,999,990.00') else '' end)), usr);
+  insert into pc_txn_tax("TxnId", "Gross", "VatBase", "Vat", "Wht", "WhtLines", "CertNo", "CreatedAt")
+  values (res->>'txnId', gross, (tc->>'base')::numeric, (tc->>'vat')::numeric, (tc->>'wht')::numeric, tc->'lines', pc_txt(p->>'certNo', 'เลขที่หนังสือรับรอง', 60), pc_now());
+  return res || jsonb_build_object('net', (tc->>'net')::numeric, 'wht', (tc->>'wht')::numeric);
+end $$;
+
 -- จ่ายแล้ว: สร้างรายการเงินสดย่อย (จ่ายจากกองกลาง ปิดรายการทันที) แล้วผูกกับบิล
+-- มี VAT / หัก ณ ที่จ่าย: เงินกองกลางออกเท่ายอดจ่ายจริง (ยอดบิล − หัก ณ ที่จ่าย)
 create or replace function pc_bill_pay(p jsonb, usr text) returns jsonb language plpgsql as $$
-declare b pc_bills; d date; rc text; res jsonb; tid text; who text;
+declare b pc_bills; d date; rc text; res jsonb; tid text; who text; base numeric; vat numeric; wl jsonb := '[]'; w jsonb;
+        wb numeric; wr numeric; wa numeric; wht numeric := 0; net numeric; lbl text;
 begin
   select * into b from pc_bills where "BillId" = btrim(coalesce(p->>'billId', '')) for update;
   if not found then perform pc_err('ไม่พบบิลนี้ — รีเฟรชแล้วลองใหม่'); end if;
@@ -1477,16 +1537,41 @@ begin
   d := pc_date(p->>'paidDate', 'วันที่จ่าย');
   rc := pc_req(p->>'receiptNo', 'เลขที่ใบเสร็จ', 60);
   who := coalesce(nullif(btrim(p->>'requester'), ''), nullif(pc_setting('custodianName'), ''), usr);
+  -- VAT
+  vat := coalesce(nullif(btrim(coalesce(p->>'vat', '')), '')::numeric, 0);
+  if vat < 0 then perform pc_err('ภาษีซื้อต้องไม่ติดลบ'); end if;
+  base := round(b."Amount" - vat, 2);
+  if base <= 0 then perform pc_err('ยอดก่อน VAT ไม่ถูกต้อง'); end if;
+  -- หัก ณ ที่จ่าย (สูงสุด 3 อัตรา)
+  if jsonb_typeof(p->'wht') = 'array' then
+    if jsonb_array_length(p->'wht') > 3 then perform pc_err('หัก ณ ที่จ่ายใส่ได้ไม่เกิน 3 อัตรา'); end if;
+    for w in select * from jsonb_array_elements(p->'wht') loop
+      wb := coalesce(nullif(btrim(coalesce(w->>'base', '')), '')::numeric, 0);
+      wr := coalesce(nullif(btrim(coalesce(w->>'rate', '')), '')::numeric, 0);
+      if wb = 0 and wr = 0 then continue; end if;
+      if wb <= 0 or wr <= 0 or wr > 15 then perform pc_err('หัก ณ ที่จ่าย: ยอดเงินและอัตรา % ต้องถูกต้อง'); end if;
+      lbl := coalesce(nullif(btrim(w->>'label'), ''), 'ค่าบริการ');
+      wa := round(wb * wr / 100, 2);
+      wht := wht + wa;
+      wl := wl || jsonb_build_array(jsonb_build_object('label', left(lbl, 60), 'base', wb, 'rate', wr, 'amount', wa));
+    end loop;
+  end if;
+  net := round(b."Amount" - wht, 2);
+  if net <= 0 then perform pc_err('ยอดจ่ายจริงต้องมากกว่า 0'); end if;
   res := pc_create_txn(jsonb_build_object(
     'txnType', 'reimburse', 'requestDate', d::text, 'requester', who,
     'description', coalesce(nullif(btrim(p->>'description'), ''), b."Vendor") || case when b."Ref" <> '' then ' (ใบวางบิล ' || b."Ref" || ')' else '' end,
-    'category', p->>'category', 'requestedAmount', b."Amount"::text,
+    'category', p->>'category', 'requestedAmount', net::text,
     'docStatus', 'ครบแล้ว', 'voucherNo', rc, 'payee', b."Vendor", 'docLocation', '',
-    'note', 'จ่ายบิลรอจ่าย ' || b."BillId", 'payNow', true, 'paidDate', d::text, 'payChannel', coalesce(nullif(p->>'payChannel', ''), 'เงินสด')), usr);
+    'note', 'จ่ายบิลรอจ่าย ' || b."BillId" || case when wht > 0 then ' · ยอดบิล ' || to_char(b."Amount", 'FM999,999,990.00') || ' หัก ณ ที่จ่าย ' || to_char(wht, 'FM999,999,990.00') else '' end,
+    'payNow', true, 'paidDate', d::text, 'payChannel', coalesce(nullif(p->>'payChannel', ''), 'เงินสด')), usr);
   tid := res->>'txnId';
-  update pc_bills set "Status" = 'จ่ายแล้ว', "TxnId" = tid, "PaidDate" = d, "ReceiptNo" = rc where "BillId" = b."BillId";
-  perform pc_audit(usr, 'จ่ายบิลรอจ่าย', 'Bill', b."BillId", jsonb_build_object('TxnId', tid, 'ReceiptNo', rc));
-  return jsonb_build_object('billId', b."BillId", 'txnId', tid);
+  insert into pc_txn_tax("TxnId", "Gross", "VatBase", "Vat", "Wht", "WhtLines", "CertNo", "CreatedAt")
+  values (tid, b."Amount", base, vat, wht, wl, pc_txt(p->>'certNo', 'เลขที่หนังสือรับรอง', 60), pc_now())
+  on conflict ("TxnId") do update set "Gross" = excluded."Gross", "VatBase" = excluded."VatBase", "Vat" = excluded."Vat", "Wht" = excluded."Wht", "WhtLines" = excluded."WhtLines", "CertNo" = excluded."CertNo";
+  update pc_bills set "Status" = 'จ่ายแล้ว', "TxnId" = tid, "PaidDate" = d, "ReceiptNo" = rc, "Wht" = wht, "Net" = net, "CertNo" = pc_txt(p->>'certNo', 'เลขที่หนังสือรับรอง', 60) where "BillId" = b."BillId";
+  perform pc_audit(usr, 'จ่ายบิลรอจ่าย', 'Bill', b."BillId", jsonb_build_object('TxnId', tid, 'ReceiptNo', rc, 'Vat', vat, 'Wht', wht, 'Net', net));
+  return jsonb_build_object('billId', b."BillId", 'txnId', tid, 'net', net, 'wht', wht);
 end $$;
 
 -- แก้ไขบิลที่ยังรอจ่าย
@@ -1522,9 +1607,10 @@ end $$;
 -- ถ้ารายการเงินสดย่อยที่จ่ายบิลถูกลบ/ยกเลิก → บิลกลับเป็น "รอจ่าย"
 create or replace function pc_bill_unlink_txn(tid text) returns void language plpgsql as $$
 begin
-  update pc_bills b set "Status" = 'รอจ่าย', "TxnId" = '', "PaidDate" = null, "ReceiptNo" = ''
-  where b."TxnId" = tid and b."TxnId" <> ''
-    and not exists(select 1 from pc_txns t where t."TxnId" = tid and t."Status" <> 'ยกเลิก');
+  if exists(select 1 from pc_txns t where t."TxnId" = tid and t."Status" <> 'ยกเลิก') then return; end if;
+  update pc_bills b set "Status" = 'รอจ่าย', "TxnId" = '', "PaidDate" = null, "ReceiptNo" = '', "Wht" = 0, "Net" = 0, "CertNo" = ''
+  where b."TxnId" = tid and b."TxnId" <> '';
+  delete from pc_txn_tax where "TxnId" = tid;
 end $$;
 
 create or replace function pc_api(action text, payload jsonb default '{}') returns jsonb
@@ -1565,6 +1651,7 @@ begin
     when 'billPay' then pc_bill_pay(p, usr)
     when 'billEdit' then pc_bill_edit(p, usr)
     when 'billCancel' then pc_bill_cancel(p, usr)
+    when 'createTxnTax' then pc_create_txn_tax(p, usr)
     else null end;
   if res is null then perform pc_err('ไม่รู้จักคำสั่ง ' || coalesce(action, '')); end if;
   if action = 'deleteRecord' and coalesce(p->>'kind', '') = 'topup' then perform pc_hold_unlink_topup(btrim(coalesce(p->>'id', ''))); end if;
@@ -1579,7 +1666,7 @@ do $$
 declare f record;
 begin
   for f in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-           where n.nspname = 'public' and (p.proname like 'pc\_bill%' or p.proname like 'pc\_hold%') loop
+           where n.nspname = 'public' and (p.proname like 'pc\_bill%' or p.proname like 'pc\_hold%' or p.proname in ('pc_tax_calc', 'pc_create_txn_tax')) loop
     execute format('revoke all on function %s from public, anon, authenticated', f.sig);
   end loop;
 end $$;

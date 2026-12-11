@@ -235,6 +235,13 @@
   .e-ac-item { padding: 6px 12px; cursor: pointer; font-size: 15px; border-bottom: 1px solid #f0f0f0; }
   .e-ac-item:hover, .e-ac-item.hi { background: #eef5f1; }
   .ebtn.ebtn-edit { background: #fff; color: #555; border: 1px solid #ccd; }
+  .e-taxbox { margin: 8px 0 4px; padding: 6px 10px; border: 1px dashed #c9b8e0; border-radius: 8px; background: #fbf9fe; }
+  .e-taxbox summary { cursor: pointer; font-weight: 600; }
+  .pb-wht { border-collapse: collapse; }
+  .pb-wht th { font-size: 12px; color: #777; font-weight: normal; text-align: left; padding: 2px 6px 2px 0; }
+  .pb-wht td { padding: 2px 6px 2px 0; }
+  .pb-wht .e-in-sm { width: 150px; }
+  .pb-sum { margin: 6px 0 4px; max-width: 420px; }
   .e-todo.e-todo-pb { border-left: 4px solid #e08a1e; background: #fffaf2; }
   .e-todo.e-todo-hold { background: #eef4ff; border-color: #b9cdf3; border-left-color: #4a78c9; }
   .e-holdhist { margin-top: 12px; }
@@ -1240,7 +1247,7 @@
     return clean(out);
   }
   /** เงินรอจ่าย (pc_holds) — ถ้ายังไม่ได้รัน update-holds.sql จะซ่อนเมนูนี้ไว้ ระบบอื่นใช้ได้ปกติ */
-  var HOLDS_OK = false, HP_ROWS = [], PB_OK = false;
+  var HOLDS_OK = false, HP_ROWS = [], PB_OK = false, TXTAX = {};
   /** รายชื่อพนักงาน (ชุดเดียวกับในตั้งค่า → พนักงาน LINE) ไว้ให้เลือกชื่อคนเบิก */
   async function fetchStaffList() {
     try {
@@ -1254,7 +1261,9 @@
     try {
       var res = await sb().from('pc_bills').select('*').order('BillId');
       if (res.error) { PB_OK = false; return []; }
-      PB_OK = true; return clean(res.data || []);
+      PB_OK = true;
+      try { var rt = await sb().from('pc_txn_tax').select('*').order('TxnId'); TXTAX = {}; if (!rt.error) clean(rt.data || []).forEach(function (x) { TXTAX[x.TxnId] = x; }); } catch (e2) {}
+      return clean(res.data || []);
     } catch (e) { PB_OK = false; return []; }
   }
   function pbPending() {
@@ -1297,15 +1306,21 @@
       if (lvl === 1 && name && ref) {
         if (!cur || cur.ref !== ref) { cur = { ref: ref, vendor: name.replace(/\s+/g, ' '), vendorCode: ix('code') >= 0 ? String(r[ix('code')] || '').trim() : '', amount: nm(r[ix('amt')]), docDate: dmy(r[ix('recedate')]), dueDate: dmy(r[ix('appdate')]), subs: [] }; bills.push(cur); }
       } else if (lvl === 2 && cur && ix('invreftype') >= 0 && String(r[ix('invreftype')] || '').trim() && nm(r[ix('invamt')]) > 0) {
-        cur.subs.push(String(r[ix('invreftype')]).trim() + ' ' + String(r[ix('invcode')] || '').trim() + (String(r[ix('invrefno')] || '').trim() ? ' (บิล ' + String(r[ix('invrefno')]).trim() + ')' : '') + ' ' + money(nm(r[ix('invamt')])));
+        cur.subs.push({ type: String(r[ix('invreftype')]).trim(), code: String(r[ix('invcode')] || '').trim(), no: String(r[ix('invrefno')] || '').trim(), amount: nm(r[ix('invamt')]), invDate: String(r[ix('invdate')] || '').trim() });
       } else if (lvl !== 2) cur = (lvl === 1 && name && ref) ? cur : null;
     }
-    bills.forEach(function (b) { b.detail = b.subs.join(' · '); b.dup = (S.pbills || []).some(function (x) { return x.Ref === b.ref && Math.abs(num(x.Amount) - b.amount) < 0.005 && x.Status !== 'ยกเลิก'; }); });
-    return { bills: bills, period: period };
+    // ใบวางบิล 1 ใบ = จ่ายครั้งเดียว ใบเสร็จใบเดียว ใบสำคัญจ่ายใบเดียว (เช่น NT 3 เบอร์ ใบเสร็จรวมใบเดียว) · บิลย่อยเก็บไว้ในรายละเอียด
+    var out = bills.map(function (b) {
+      var subs = b.subs.filter(function (x) { return x.amount > 0; });
+      return { ref: b.ref, vendor: b.vendor, vendorCode: b.vendorCode, amount: b.amount, docDate: b.docDate, dueDate: b.dueDate,
+        detail: subs.map(function (x) { return x.type + ' ' + x.code + (x.no ? ' (เลขที่บิล ' + x.no + ')' : '') + ' ' + money(x.amount); }).join(' · ') };
+    });
+    out.forEach(function (b) { b.dup = (S.pbills || []).some(function (x) { return x.Ref === b.ref && Math.abs(num(x.Amount) - b.amount) < 0.005 && x.Status !== 'ยกเลิก'; }); });
+    return { bills: out, period: period };
   }
   function pbPrevHtml(s) {
     var it = s.items || [], d = s.dups || [];
-    return '<div class="e-hint">' + esc(s.period || '') + '<br>ใบใหม่ <b>' + it.length + '</b> ใบ' + (d.length ? ' · ซ้ำกับที่ตั้งไว้แล้ว (ข้าม) ' + d.length + ' ใบ' : '') + '</div>' +
+    return '<div class="e-hint">' + esc(s.period || '') + '<br>ใบวางบิลใหม่ <b>' + it.length + '</b> ใบ <span class="e-small">(ใบวางบิลละ 1 รายการ = จ่ายครั้งเดียว ใบสำคัญจ่าย 1 ใบ)</span>' + (d.length ? ' · ซ้ำกับที่ตั้งไว้แล้ว (ข้าม) ' + d.length + ' ใบ' : '') + '</div>' +
       (it.length ? '<table class="e-recent"><thead><tr><th>นัดจ่าย</th><th>ผู้รับเงิน</th><th>ใบวางบิล</th><th class="r">บาท</th></tr></thead><tbody>' + it.map(function (b) {
         return '<tr><td class="nowrap">' + thDate(b.dueDate) + '</td><td>' + esc(b.vendor) + (b.detail ? '<div class="e-muted e-small">' + esc(b.detail) + '</div>' : '') + '</td><td class="e-small nowrap">' + esc(b.ref) + '</td><td class="r">' + money(b.amount) + '</td></tr>';
       }).join('') + '</tbody></table><div class="e-muted e-small">กด "บันทึก" ด้านล่างเพื่อตั้งบิลทั้งหมดนี้</div>' : '');
@@ -3061,6 +3076,45 @@
   function holdsPending() { return (S.holds || []).filter(function (h) { return h.Status !== 'ยกเลิก' && holdRemain(h) > 0; }); }
   function holdsTotal() { return r2(holdsPending().reduce(function (a, h) { return a + holdRemain(h); }, 0)); }
   function payLine(x) { return isFundPay(x) ? 'เงินเหลือ เข้ากองกลาง' + (x.TopupId ? ' (' + x.TopupId + ')' : '') : (x.PaidFor || '') + ' → ' + (x.PaidTo || ''); }
+  /** ช่อง VAT + หัก ณ ที่จ่าย 3 อัตรา + สรุปยอดจ่ายจริง + เลข 50 ทวิ (ใช้ทั้งจ่ายบิลรอจ่าย และ มีคนจ่ายเงินตัวเองไปก่อน) */
+  function taxWidgetHtml(s) {
+    return fRow('ภาษีซื้อ (VAT)', '<div class="e-money"><input class="e-in e-num" id="pb-vat" type="number" step="0.01" min="0" value="' + esc(s.vat === undefined ? '' : s.vat) + '"><span>บาท</span></div>' +
+              ' <button type="button" class="e-mini" data-e="pbvat" data-v="7">VAT 7% ของยอดบิล</button> <button type="button" class="e-mini" data-e="pbvat" data-v="0">ไม่มี VAT</button>',
+              'ยอดก่อน VAT = <b id="pb-base"></b> บาท · แก้ให้ตรงกับใบเสร็จได้ (เช่น ใบเสร็จมีส่วนลด / เศษสตางค์)') +
+            fRow('หัก ณ ที่จ่าย <span class="e-muted e-small">(ถ้าไม่หัก เว้นว่างไว้ · ใส่ได้ 3 อัตรา)</span>', '<table class="pb-wht"><thead><tr><th>ประเภทเงินได้</th><th>ยอดเงินที่จ่าย (ก่อน VAT)</th><th>อัตรา %</th><th class="r">ภาษีที่หัก</th></tr></thead><tbody>' +
+              [0, 1, 2].map(function (k) { var w = (s.wht || [])[k] || {}; return '<tr><td><input class="e-in e-in-sm" data-w="label" data-k="' + k + '" list="dl-whtlbl" placeholder="เช่น ค่าบริการ" value="' + esc(w.label || '') + '"></td>' +
+                '<td><input class="e-in e-in-sm e-num" type="number" step="0.01" min="0" data-w="base" data-k="' + k + '" value="' + esc(w.base || '') + '"></td>' +
+                '<td><input class="e-in e-in-sm e-num" type="number" step="0.01" min="0" data-w="rate" data-k="' + k + '" style="width:70px" value="' + esc(w.rate || '') + '"></td><td class="r" data-wamt="' + k + '"></td></tr>'; }).join('') +
+              '</tbody></table><datalist id="dl-whtlbl"><option value="ค่าบริการ"><option value="ค่าเช่า"><option value="ค่าขนส่ง"><option value="ค่าโฆษณา"><option value="ค่าจ้างทำของ"></datalist>' +
+              '<div style="margin-top:4px"><button type="button" class="e-mini" data-e="pbwq" data-v="ค่าบริการ|3">＋ ค่าบริการ 3% เต็มยอด</button> <button type="button" class="e-mini" data-e="pbwq" data-v="ค่าเช่า|5">＋ ค่าเช่า 5%</button> <button type="button" class="e-mini" data-e="pbwq" data-v="clear">ล้าง</button></div>') +
+            '<div class="pb-sum" id="pb-sum"></div>' +
+            fRow('เลขที่หนังสือรับรองหัก ณ ที่จ่าย (50 ทวิ) <span class="e-muted e-small">(ถ้ามี)</span>', '<input class="e-in e-in-sm" id="pb-cert" maxlength="60" placeholder="เช่น XL01/69120001" value="' + esc(s.certNo || '') + '">');
+  }
+  function taxGross() { var b = E.state && E.state._bid ? pbById(E.state._bid) : null; return b ? num(b.Amount) : num(val('e-amt')); }
+  /** คำนวณภาษี: VAT / หัก ณ ที่จ่าย 3 อัตรา / ยอดจ่ายจริง (g = บิล หรือ ยอดรวม) */
+  function pbTaxCalc(b, s) {
+    var gross = typeof b === 'number' ? b : num(b.Amount), vEl = $('#pb-vat');
+    var vat = vEl ? r2(num(vEl.value)) : r2(num(s.vat)); s.vat = vat;
+    var base = r2(gross - vat), lines = [], err = null;
+    s.wht = [0, 1, 2].map(function (k) {
+      var g = function (f) { var el = document.querySelector('.pb-wht [data-w="' + f + '"][data-k="' + k + '"]'); return el ? el.value.trim() : ''; };
+      var w = { label: g('label'), base: g('base'), rate: g('rate') }, wb = num(w.base), wr = num(w.rate), cell = document.querySelector('[data-wamt="' + k + '"]');
+      var amt = wb > 0 && wr > 0 ? r2(wb * wr / 100) : 0;
+      if (cell) cell.textContent = amt ? money(amt) : '';
+      if ((wb > 0) !== (wr > 0) && !err) err = 'หัก ณ ที่จ่ายแถวที่ ' + (k + 1) + ': ใส่ทั้งยอดเงินและอัตรา %';
+      if (wr > 15 && !err) err = 'อัตราหัก ณ ที่จ่ายไม่ถูกต้อง';
+      if (amt) lines.push({ label: w.label || 'ค่าบริการ', base: wb, rate: wr, amount: amt });
+      return w;
+    });
+    var wht = r2(lines.reduce(function (a, w) { return a + w.amount; }, 0)), net = r2(gross - wht);
+    if (vat < 0 || (gross > 0 && base <= 0)) err = err || 'ภาษีซื้อไม่ถูกต้อง';
+    if (gross > 0 && net <= 0) err = err || 'ยอดจ่ายจริงต้องมากกว่า 0';
+    var bEl = $('#pb-base'); if (bEl) bEl.textContent = money(base);
+    var sm = $('#pb-sum');
+    if (sm) sm.innerHTML = '<table class="e-sum"><tr><th>ยอดบิล (รวม VAT)</th><td class="r">' + money(gross) + '</td></tr>' + (wht > 0 ? '<tr><th>หัก ณ ที่จ่าย</th><td class="r">− ' + money(wht) + '</td></tr>' : '') +
+      '<tr><th><b>จ่ายเงินสดจริง (หักจากกองกลาง)</b></th><td class="r"><b style="font-size:17px">' + money(net) + '</b></td></tr></table>';
+    return { gross: gross, vat: vat, base: base, lines: lines, wht: wht, net: net, err: err };
+  }
   async function pbCancel(id) {
     var b = pbById(id); if (!b) return;
     var reason = await uiPrompt('ยกเลิกบิลรอจ่าย ' + b.Vendor + ' ' + money(b.Amount) + ' บาท\n(เช่น บันทึกซ้ำ / จ่ายจากบัญชีบริษัทแทน)\nเขียนเหตุผล:', 'เหตุผล', 'ยกเลิกบิล');
@@ -3503,15 +3557,19 @@
           return '<table class="e-sum"><tr><th>จ่ายให้</th><td><b>' + esc(b.Vendor) + '</b></td></tr><tr><th>ยอดเงิน</th><td><b style="font-size:17px">' + money(b.Amount) + ' บาท</b></td></tr>' +
             '<tr><th>ใบวางบิล</th><td>' + esc(b.Ref || '-') + ' · นัดจ่าย ' + thDate(b.DueDate) + '</td></tr>' + (b.Detail ? '<tr><th>บิลย่อย</th><td class="e-small">' + esc(b.Detail).replace(/ · /g, '<br>') + '</td></tr>' : '') + '</table>' +
             fWhat('จ่ายค่าอะไร?', s) +
+            '<h3 class="e-h3">ภาษี (ดูจากใบเสร็จ)</h3>' + taxWidgetHtml(s) +
             fRow('เลขที่ใบเสร็จ', '<input class="e-in e-in-sm" id="e-rcpt" maxlength="60" placeholder="ดูจากใบเสร็จที่ได้มา" value="' + esc(s.receiptNo || '') + '">', 'ถ้าใบเสร็จไม่มีเลขที่ พิมพ์ว่า "ไม่มีเลขที่"') +
             fDate('วันที่จ่าย', 'e-date') +
             fName('ใครเอาเงินไปจ่าย?', { requester: s.who || '' }) +
-            '<div class="e-muted e-small">ระบบจะหักเงินกองกลาง ' + money(b.Amount) + ' บาท และสร้างรายการเบิก (ปิดรายการเลย) พร้อมพิมพ์ใบสำคัญจ่ายได้</div>' +
+            '<div class="e-muted e-small">ระบบจะหักเงินกองกลางเท่ายอด "จ่ายเงินสดจริง" และสร้างรายการเบิก (ปิดรายการเลย) พร้อมพิมพ์ใบสำคัญจ่ายได้</div>' +
             '<div style="margin-top:12px"><button type="button" class="ebtn-link" style="margin-left:0;color:#c0392b" data-e="pbcancel" data-v="' + esc(b.BillId) + '">ไม่ได้จ่ายจากเงินสดย่อย / บันทึกผิด? ยกเลิกบิลนี้</button></div>';
         },
+        after: function (s) { pbTaxCalc(b, s); $$('#pb-vat, .pb-wht input').forEach(function (x) { x.addEventListener('input', function () { pbTaxCalc(b, s); }); }); },
         read: function (s) {
           s.description = val('e-desc') || b.Vendor;
           if (!s.category) return 'กรุณาเลือกว่าเป็นค่าอะไร (หมวด)';
+          var tc = pbTaxCalc(b, s); if (tc.err) return tc.err;
+          s.certNo = val('pb-cert');
           s.receiptNo = val('e-rcpt'); if (!s.receiptNo) return 'กรุณาใส่เลขที่ใบเสร็จ (ถ้าไม่มีเลขที่ พิมพ์ว่า "ไม่มีเลขที่")';
           s.date = val('e-date') || S.today;
           if (s.date > S.today) return 'วันที่จ่ายต้องไม่เป็นวันในอนาคต';
@@ -3519,12 +3577,19 @@
           s.who = val('e-name'); if (!s.who) return 'กรุณาใส่ชื่อคนที่เอาเงินไปจ่าย';
           return null;
         },
-        confirm: function (s) { return 'ยืนยัน จ่ายบิลจากเงินกองกลาง\n\n' + b.Vendor + ' ' + money(b.Amount) + ' บาท\nค่า: ' + s.description + ' (' + s.category + ')\nใบเสร็จเลขที่: ' + s.receiptNo + '\nวันที่: ' + thDate(s.date); },
+        confirm: function (s) {
+          var tc = pbTaxCalc(b, s);
+          return 'ยืนยัน จ่ายบิลจากเงินกองกลาง\n\n' + b.Vendor + '\nยอดบิล ' + money(b.Amount) + ' บาท' + (tc.vat > 0 ? ' (ก่อน VAT ' + money(tc.base) + ' + VAT ' + money(tc.vat) + ')' : '') +
+            (tc.wht > 0 ? '\nหัก ณ ที่จ่าย ' + money(tc.wht) + ' บาท (' + tc.lines.map(function (w) { return w.label + ' ' + w.rate + '%'; }).join(', ') + ')' : '') +
+            '\nจ่ายเงินสดจริง ' + money(tc.net) + ' บาท (หักจากกองกลาง)\n\nค่า: ' + s.description + ' (' + s.category + ')\nใบเสร็จเลขที่: ' + s.receiptNo + '\nวันที่: ' + thDate(s.date);
+        },
         save: async function (s) {
-          var r = await call('billPay', { billId: b.BillId, paidDate: s.date, receiptNo: s.receiptNo, category: s.category, description: s.description, requester: s.who, clientRequestId: s.rid });
-          easyDone('จ่ายบิล ' + esc(b.Vendor) + ' ' + money(b.Amount) + ' บาท แล้ว<br>เลขที่รายการ <b>' + esc(r.txnId) + '</b><br><span class="e-muted">พิมพ์ใบสำคัญจ่าย แล้วเย็บกับใบเสร็จ</span>', '', r.txnId);
+          var tc = pbTaxCalc(b, s);
+          var r = await call('billPay', { billId: b.BillId, paidDate: s.date, receiptNo: s.receiptNo, category: s.category, description: s.description, requester: s.who,
+            vat: tc.vat, wht: tc.lines.map(function (w) { return { label: w.label, base: w.base, rate: w.rate }; }), certNo: s.certNo, clientRequestId: s.rid });
+          easyDone('จ่ายบิล ' + esc(b.Vendor) + ' แล้ว · จ่ายเงินสด ' + money(tc.net) + ' บาท' + (tc.wht > 0 ? ' (หัก ณ ที่จ่าย ' + money(tc.wht) + ')' : '') + '<br>เลขที่รายการ <b>' + esc(r.txnId) + '</b><br><span class="e-muted">พิมพ์ใบสำคัญจ่าย แล้วเย็บกับใบเสร็จ</span>', '', r.txnId);
         }
-      }, { rid: rid(), who: cust, description: b.Vendor });
+      }, { _bid: b.BillId, rid: rid(), who: cust, description: b.Vendor, vat: r2(num(b.Amount) - r2(num(b.Amount) / 1.07)), wht: [] });
     },
 
     pbedit: function (id) {
@@ -3816,15 +3881,29 @@
 
     reimb: function () {
       eForm({
-        title: '↩️ มีคนจ่ายเงินตัวเองไปก่อน', tone: 'purple', after: bindOverWarn,
+        title: '↩️ มีคนจ่ายเงินตัวเองไปก่อน', tone: 'purple',
+        after: function (s) {
+          bindOverWarn(s);
+          var calc = function () { pbTaxCalc(num(val('e-amt')), s); };
+          $$('#pb-vat, .pb-wht input, #e-amt').forEach(function (x) { x.addEventListener('input', calc); }); calc();
+          $('#e-taxbox').addEventListener('toggle', function () { s.taxOn = this.open; });
+        },
         html: function (s) {
           return fName('ใครเป็นคนจ่ายไปก่อน?', s) + fWhat('ซื้ออะไร / จ่ายค่าอะไรไป?', s) + fMoney('ในบิลเขียนยอดรวมกี่บาท?', 'e-amt', s.amount) + overWarnHtml() +
+            '<details class="e-taxbox" id="e-taxbox"' + (s.taxOn ? ' open' : '') + '><summary>🧾 บิลมี VAT / บริษัทต้องหัก ณ ที่จ่าย? <span class="e-muted e-small">(แตะเพื่อใส่ — ไม่มีก็ข้ามได้)</span></summary>' +
+              '<div class="e-muted e-small" style="margin:6px 0">ใส่เมื่อต้องการให้ใบสำคัญจ่ายแยกภาษีซื้อ / หัก ณ ที่จ่าย · ถ้าหัก ณ ที่จ่าย ยอดคืนเงิน = ยอดบิล − หัก ณ ที่จ่าย (ตามที่จ่ายร้านไปจริง)</div>' +
+              taxWidgetHtml(s) + '</details>' +
             fDocs(s) + fYesNo('คืนเงินให้เขาแล้วหรือยัง?', 'given', '💵 คืนเงินแล้ว', 'ยังไม่ได้คืน', s) +
             fChannel('คืนเป็นเงินสด หรือโอนให้?', s, ' data-showif="given"' + (s.given ? '' : ' class="hidden"')) + fDate('วันที่ในบิล', 'e-date');
         },
         read: function (s) {
           var e = readName(s) || readWhat(s); if (e) return e;
           var m = readMoney('e-amt', 'ยอดในบิล'); if (m.err) return m.err; s.amount = m.v;
+          s.tax = null;
+          if ($('#e-taxbox') && $('#e-taxbox').open) {
+            var tc = pbTaxCalc(s.amount, s); if (tc.err) return tc.err;
+            if (tc.vat > 0 || tc.wht > 0) { s.tax = tc; s.certNo = val('pb-cert'); }
+          }
           e = readDocs(s); if (e) return e;
           if (s.given === undefined) return 'กรุณาแตะว่าคืนเงินแล้วหรือยัง';
           if (s.given && !s.channel) return 'กรุณาแตะว่าคืนเป็นเงินสด หรือโอน';
@@ -3833,9 +3912,15 @@
           if (s.date > S.today) return 'วันที่ในบิลต้องไม่เป็นวันข้างหน้า';
           return null;
         },
-        confirm: function (s) { return 'ยืนยันบันทึก?\n\n' + s.requester + ' จ่ายไปก่อน ' + money(s.amount) + ' บาท\nค่า: ' + s.description + '\n' + (s.given ? 'คืนเงินให้แล้ว' : 'ยังไม่ได้คืนเงิน'); },
+        confirm: function (s) {
+          var t = s.tax;
+          return 'ยืนยันบันทึก?\n\n' + s.requester + ' จ่ายไปก่อน ' + money(s.amount) + ' บาท\nค่า: ' + s.description +
+            (t ? (t.vat > 0 ? '\nภาษีซื้อ ' + money(t.vat) + ' (ก่อน VAT ' + money(t.base) + ')' : '') + (t.wht > 0 ? '\nหัก ณ ที่จ่าย ' + money(t.wht) + ' (' + t.lines.map(function (w) { return w.label + ' ' + w.rate + '%'; }).join(', ') + ')\nคืนเงินให้ ' + money(t.net) + ' บาท' : '') : '') +
+            '\n' + (s.given ? 'คืนเงินให้แล้ว' : 'ยังไม่ได้คืนเงิน');
+        },
         save: async function (s) {
-          var r = await call('createTransaction', { txnType: 'reimburse', requestDate: s.date, requester: s.requester, description: s.description, category: s.category,
+          var t = s.tax;
+          var r = await call(t ? 'createTxnTax' : 'createTransaction', { txnType: 'reimburse', gross: s.amount, vat: t ? t.vat : 0, wht: t ? t.lines.map(function (w) { return { label: w.label, base: w.base, rate: w.rate }; }) : [], certNo: s.certNo || '', requestDate: s.date, requester: s.requester, description: s.description, category: s.category,
             requestedAmount: s.amount, docStatus: s.docStatus, docOther: s.docOther, voucherNo: s.voucherNo, payee: s.payee, docLocation: s.docLocation,
             payNow: !!s.given, paidDate: S.today, payChannel: s.channel || CH_CASH, clientRequestId: s.rid });
           easyDone('บันทึกแล้ว เลขที่ ' + esc(r.txnId) + (s.given ? '' : '<br><span class="e-muted">เมื่อคืนเงินแล้ว กดปุ่ม "คืนเงินแล้ว" ที่หน้าแรก</span>'), '', r.txnId);
@@ -4092,6 +4177,15 @@
       if (a === 'pbpay') { EASY.pbpay(v || id); return; }
       if (a === 'pbedit') { EASY.pbedit(v || id); return; }
       if (a === 'pbcancel') { pbCancel(v); return; }
+      if (a === 'pbvat') { var gg = taxGross(); var ve = $('#pb-vat'); if (ve) { ve.value = v === '0' ? 0 : r2(gg - r2(gg / 1.07)).toFixed(2); pbTaxCalc(gg, E.state); E.dirty = true; } return; }
+      if (a === 'pbwq') { var b2 = taxGross(); if (!(b2 > 0)) { toast('ใส่ยอดในบิลก่อน', 'err'); return; } var tcq = pbTaxCalc(b2, E.state);
+        var q = function (f, k) { return document.querySelector('.pb-wht [data-w="' + f + '"][data-k="' + k + '"]'); };
+        if (v === 'clear') { [0, 1, 2].forEach(function (k) { ['label', 'base', 'rate'].forEach(function (f) { q(f, k).value = ''; }); }); }
+        else { var pr = v.split('|'), k0 = [0, 1, 2].filter(function (k) { return !q('base', k).value; })[0];
+          if (k0 === undefined) { toast('ใส่ได้ 3 อัตรา', 'err'); return; }
+          var used = tcq.lines.reduce(function (a, w) { return a + w.base; }, 0);
+          q('label', k0).value = pr[0]; q('rate', k0).value = pr[1]; q('base', k0).value = r2(Math.max(0, tcq.base - used)).toFixed(2); }
+        pbTaxCalc(b2, E.state); E.dirty = true; return; }
       if (a === 'pbfile') { var fi = $('#pb-file'); if (fi) { fi.value = ''; fi.click(); } return; }
       if (a === 'payedit') { EASY.payedit(v); return; }
       if (a === 'paydel') { delHoldPay(v); return; }
@@ -4339,7 +4433,15 @@ function printVouchers(list, mode){
     var amount = hasActual ? num(t.ActualAmount) : (t.PaidAmount !== '' ? num(t.TotalPaid) : num(t.RequestedAmount));
     var date = hasActual ? (t.ReceivedDate || t.PaidDate) : (t.PaidDate || t.RequestDate);
     var lines = Array.from({ length: 5 }, function () { return { t: '', a: '', dr: '', cr: '' }; });
-    if (hasActual || reimb) {
+    var tx = TXTAX[t.TxnId];
+    if (tx && Math.abs(r2(num(tx.Gross) - num(tx.Wht)) - r2(amount)) > 0.01) tx = null;   // แก้ยอดรายการทีหลัง → ภาษีเดิมไม่ตรง ไม่ใช้
+    if (tx && t.Status !== S.statuses.CANCELLED) {
+      // จ่ายบิล: Dr ค่าใช้จ่าย (ก่อน VAT) + ภาษีซื้อ · Cr หัก ณ ที่จ่าย + เงินสด (ยอดจ่ายจริง)
+      var wl = Array.isArray(tx.WhtLines) ? tx.WhtLines : [];
+      lines[0] = { t: String(t.Description || '').replace(/\s*\(ใบวางบิล[^)]*\)\s*$/, '') || vLineText(t), a: '', dr: round2(num(tx.VatBase)), cr: '' };
+      if (num(tx.Vat) > 0) lines[1] = { t: 'ภาษีซื้อ', a: '', dr: round2(num(tx.Vat)), cr: '' };
+      if (num(tx.Wht) > 0) lines[2] = { t: 'ภาษีเงินได้นิติบุคคลหัก ณ ที่จ่าย' + (wl.length ? ' (' + wl.map(function (w) { return w.label + ' ' + (+w.rate) + '%'; }).join(', ') + ')' : ''), a: '', dr: '', cr: round2(num(tx.Wht)) };
+    } else if (hasActual || reimb) {
       lines[0] = { t: vLineText(t), a: '', dr: round2(amount), cr: '' };
       if (!reimb && num(t.ChangeReturned) > 0) lines[1] = { t: 'รับเงินทดรอง ' + m2(t.TotalPaid) + ' คืนเงินทอน ' + m2(t.ChangeReturned), a: '', dr: '', cr: '' };
     } else {
@@ -4354,7 +4456,7 @@ function printVouchers(list, mode){
     return {
       no: '', date: date, payee: (ov && ov.payee) || String(t.Payee || '').trim() || String(t.Requester || '').trim(), lines: lines, method: bank ? 'โอน' : 'เงินสด', bank: '', chk: '', chkDate: '',
       receipt: rcpt, net: round2(amount), rows: null,
-      refText: 'อ้างอิงเงินสดย่อย : ' + t.TxnId + (reimb ? ' (เบิกคืน)' : (hasActual ? '' : ' (ทดรองจ่าย รอบิล)'))
+      refText: 'อ้างอิงเงินสดย่อย : ' + t.TxnId + (tx ? ((String(t.Description || '').match(/\(ใบวางบิล ([^)]*)\)/) || [])[1] ? ' · ใบวางบิล ' + String(t.Description).match(/\(ใบวางบิล ([^)]*)\)/)[1] : '') : (reimb ? ' (เบิกคืน)' : (hasActual ? '' : ' (ทดรองจ่าย รอบิล)')))
     };
   }
   /** ข้อความรายการในใบสำคัญจ่าย: ใช้ชื่อหมวด (ถ้าหมวด "อื่น ๆ" ใช้รายละเอียดที่คีย์) */

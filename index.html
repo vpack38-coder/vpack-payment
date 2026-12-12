@@ -671,7 +671,8 @@
       <div class="panel" style="max-width:760px">
         <h4>สำรองข้อมูล</h4>
         <div class="muted small" style="margin-bottom:6px">ดาวน์โหลดข้อมูลทั้งหมด (ทุกตาราง + ประวัติ) เป็นไฟล์ Excel — แนะนำให้กดเก็บไว้ทุกสิ้นเดือน</div>
-        <button type="button" class="btn pri" id="btn-backup">⬇ สำรองข้อมูลทั้งหมด (Excel)</button>
+        <button type="button" class="btn pri" id="btn-backup">⬇ สำรองข้อมูลทั้งหมด (Excel)</button> <span class="small" id="backup-last" style="margin-left:8px"></span>
+        <div class="muted small" style="margin-top:6px">ไฟล์มีทุกตาราง: รายการเบิก · รอบเงิน · เติมเงิน · นับเงิน · รายงาน · เงินรอจ่าย · บิลรอจ่าย · ภาษี · วางบิล/เช็ค · ใบสำคัญจ่ายทั่วไป · เจ้าหนี้ · พนักงาน · ตั้งค่า · ประวัติการแก้ไข<br>เก็บไฟล์ไว้ในเครื่อง + Google Drive / แฟลชไดรฟ์ อย่างน้อย 2 ที่</div>
       </div>
       <div class="panel" style="max-width:760px">
         <h4>การพิมพ์ใบสำคัญจ่าย (ฟอร์มเดียวกับระบบจ่ายเช็ค · A5 แนวนอน)</h4>
@@ -1248,7 +1249,8 @@
   }
   var TABLES = { Settings: ['pc_settings', 'Key'], Rounds: ['pc_rounds', 'RoundId'], Transactions: ['pc_txns', 'TxnId'], Topups: ['pc_topups', 'TopupId'],
     CashCounts: ['pc_counts', 'CountId'], Reports: ['pc_reports', 'ReportId'], AuditLog: ['pc_audit', 'Id'], Staff: ['pc_staff', 'StaffId'],
-    BillPayments: ['bp_bills', 'Id'], Vendors: ['bp_vendors', 'Id'], GeneralVouchers: ['bp_vouchers', 'Id'] };
+    BillPayments: ['bp_bills', 'Id'], Vendors: ['bp_vendors', 'Id'], GeneralVouchers: ['bp_vouchers', 'Id'],
+    Holds: ['pc_holds', 'HoldId'], HoldPays: ['pc_hold_pays', 'PayId'], PendingBills: ['pc_bills', 'BillId'], TxnTax: ['pc_txn_tax', 'TxnId'] };
   var CORE_TABLES = ['Settings', 'Rounds', 'Transactions', 'Topups', 'CashCounts', 'Reports'];
   var dataAt = 0, dataUser = '';
   function isAuthErr(e) { var m = String(e && (e.message || e.code) || ''); return /JWT|jwt|401|not authenticated|เข้าสู่ระบบ|PGRST301/.test(m); }
@@ -1678,7 +1680,7 @@
     holds: function () { renderHoldsView(); },
     report: function () { loadReports(); },
     audit: function () { loadAudit(); },
-    settings: function () { fillSettings(); fillVoucherSettings(); renderLinePanel(); }
+    settings: function () { fillSettings(); fillVoucherSettings(); renderLinePanel(); showLastBackup(); }
   };
 
   function currentView() { var b = $('#tabs button.active'); return b ? b.dataset.view : 'dashboard'; }
@@ -2623,17 +2625,27 @@
       };
     } catch (e) { box.textContent = e.message; }
   }
+  function showLastBackup() {
+    var el = $('#backup-last'); if (!el) return;
+    var d = ''; try { d = localStorage.getItem('pc_last_backup') || ''; } catch (e) {}
+    var n = d ? daysSince(d) : null;
+    el.innerHTML = d ? 'สำรองล่าสุด (จากเครื่องนี้): <b>' + thDate(d) + '</b>' + (n > 31 ? ' <span class="neg">— เกิน 1 เดือนแล้ว ควรกดสำรองใหม่</span>' : ' (' + n + ' วันก่อน)') : 'เครื่องนี้ยังไม่เคยกดสำรองข้อมูล';
+  }
   async function backupAll(btn) {
     var old = btn.textContent; btn.disabled = true; btn.textContent = 'กำลังเตรียมไฟล์...';
     try {
       await loadLib(LIB.xlsx, function () { return !!window.XLSX; });
       var X = window.XLSX, wb = X.utils.book_new();
       var names = Object.keys(TABLES);
-      var all = await Promise.all(names.map(fetchAll));
+      // ตารางที่ยังไม่ได้ติดตั้ง (ยังไม่รัน SQL) ข้ามไป ไม่ทำให้สำรองทั้งหมดล้ม
+      var all = await Promise.all(names.map(function (n) { return fetchAll(n).catch(function () { return null; }); }));
       var flat = function (rows) { return rows.map(function (r) { var o = {}; Object.keys(r).forEach(function (k) { o[k] = r[k] && typeof r[k] === 'object' ? JSON.stringify(r[k]) : r[k]; }); return o; }); };
-      names.forEach(function (n, i) { X.utils.book_append_sheet(wb, X.utils.json_to_sheet(all[i].length ? flat(all[i]) : [{}]), n); });
+      var cnt = [];
+      names.forEach(function (n, i) { if (!all[i]) return; cnt.push(n + ' ' + all[i].length); X.utils.book_append_sheet(wb, X.utils.json_to_sheet(all[i].length ? flat(all[i]) : [{}]), n); });
       X.writeFile(wb, 'สำรองข้อมูลเงินสดย่อยและจ่ายเช็ค_' + thDate(S.today).replace(/\//g, '-') + '.xlsx');
-      toast('ดาวน์โหลดไฟล์สำรองข้อมูลแล้ว');
+      try { localStorage.setItem('pc_last_backup', S.today); } catch (e2) {}
+      showLastBackup();
+      toast('ดาวน์โหลดไฟล์สำรองข้อมูลแล้ว (' + cnt.length + ' ตาราง)');
     } catch (e) { toast(niceErr(e), 'err'); } finally { btn.disabled = false; btn.textContent = old; }
   }
   async function exportXlsx(r) {

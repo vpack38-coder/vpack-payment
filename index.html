@@ -242,6 +242,8 @@
   .pb-wht td { padding: 2px 6px 2px 0; }
   .pb-wht .e-in-sm { width: 150px; }
   .pb-sum { margin: 6px 0 4px; max-width: 420px; }
+  .e-todo-h { margin-top: 4px; }
+  .e-todo-n { display: inline-block; min-width: 20px; padding: 0 7px; border-radius: 10px; background: #d9534f; color: #fff; font-size: 12px; text-align: center; vertical-align: 2px; }
   .e-todo.e-todo-pb { border-left: 4px solid #e08a1e; background: #fffaf2; }
   .e-todo.e-todo-hold { background: #eef4ff; border-color: #b9cdf3; border-left-color: #4a78c9; }
   .e-holdhist { margin-top: 12px; }
@@ -369,12 +371,16 @@
   .e-stale { background: #fbedcd; color: #8a6420; }
   #easy { max-width: 1180px; }
   #easy, #easy input, #easy textarea, #easy select, #easy button, .toast-item { font-family: Tahoma, sans-serif !important; }
-  .e-cash { padding: 22px 28px; }
-  .e-cash b { font-size: 32px; }
-  .e-act { padding: 20px 18px; min-height: 104px; gap: 16px; }
-  .e-ico { width: 58px; height: 58px; font-size: 27px; border-radius: 16px; }
-  .e-act-t { font-size: 17.5px; }
-  .e-act-s { font-size: 14px; }
+  .e-cash { padding: 12px 22px; border-radius: 18px; }
+  .e-cash b { font-size: 22px; }
+  .e-cash .e-greet { font-size: 16px; }
+  .e-cash .e-pill, .e-cash .e-chip { font-size: 13px; }
+  .e-grid { gap: 10px; }
+  .e-act { padding: 10px 14px; min-height: 0; gap: 12px; border-radius: 16px; }
+  .e-ico { width: 40px; height: 40px; font-size: 20px; border-radius: 12px; }
+  .e-act-t { font-size: 15px; }
+  .e-act-s { font-size: 12.5px; line-height: 1.35; }
+  .e-hello { margin: 10px 2px 6px; font-size: 14px; }
   .e-todos { gap: 4px; }
   .e-todo { padding: 4px 6px 4px 12px; font-size: 14px; line-height: 1.3; border-radius: 12px; min-height: 0; }
   .e-todo .ebtn-sm { padding: 3px 12px; font-size: 13px; }
@@ -392,6 +398,19 @@
   .e-policy-h { font: inherit; font-size: 15px; width: 100%; text-align: left; background: none; border: 0; padding: 10px 16px; cursor: pointer; color: var(--ink); }
   .e-policy-b { padding: 0 16px 12px 16px; font-size: 14.5px; line-height: 1.7; color: #5a4a40; }
   .e-policy-max { margin-top: 8px; background: #fbedcd; color: #7a5410; border-radius: 10px; padding: 6px 12px; }
+  .e-cash.e-cash2 { display: block; padding: 10px 18px; border-radius: 16px; }
+  .e-cash.e-cash2.is-low { background: #fbe3cf; box-shadow: var(--clay), inset 5px 0 0 #e08a1e; }
+  .e-cash2 .e-cash-row { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; }
+  .e-cash2 .e-greet { font-size: 15px; font-weight: bold; color: #8a4a35; }
+  .e-cash2 .e-cash-total { font-size: 15px; }
+  .e-cash2 b.e-cash-amt { font-size: 22px; color: #b5553a; grid-row: auto; grid-column: auto; }
+  .e-cash2 .e-pockets { display: inline-flex; gap: 8px; margin: 0; }
+  .e-cash2 .e-pocket { font-size: 13px; padding: 3px 10px; }
+  .e-cash2 .e-pocket b { font-size: 14px; }
+  .e-cash2 .e-cash-warn { margin-left: auto; color: #b35c00; font-size: 14px; display: inline-flex; align-items: center; gap: 8px; }
+  .e-cash2 .e-cash-warn .ebtn-pri { --t: #d0735e; }
+  .e-cash2 .e-owe-line, .e-cash2 .e-hold-line { display: block; margin-top: 6px; font-size: 13.5px; }
+  .e-cash2 .e-owe-line b, .e-cash2 .e-hold-line b { font-size: 14px !important; grid-row: auto; grid-column: auto; }
   .e-lowbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px;
     background: #fde7c8; border-left: 6px solid #e08a00; border-radius: 16px; padding: 10px 16px; color: #7a4a00; font-size: 16px; box-shadow: var(--clay-sm); }
   .e-lowbar b { font-size: 18px; color: #b35c00; }
@@ -2871,25 +2890,24 @@
     var review = items.filter(function (t) { return t.Status === st.BILLED; });
     var hr = new Date().getHours(), greet = hr < 12 ? 'สวัสดีตอนเช้าค่ะ ☀️' : hr < 17 ? 'สวัสดีตอนบ่ายค่ะ 🌤️' : 'สวัสดีตอนเย็นค่ะ 🌙';
     var oweAmt = reimbWait.reduce(function (a, t) { return a + num(t.RequestedAmount); }, 0);
-    var html = '<div class="e-cash"><span class="e-greet">' + greet + '</span><span>เงินกองกลางทั้งหมดตอนนี้</span><b>' + money(s.systemCash) + ' บาท</b>' +
-      '<span class="e-pockets"><span class="e-pocket">💵 เงินสดในลิ้นชัก <b>' + money(s.drawerCash) + '</b></span><span class="e-pocket">📲 เงินในบัญชี <b>' + money(s.bankBalance) + '</b></span></span>' +
-      (reimbWait.length ? '<span class="e-owe-line">⚠ ค้างคืนเงินพนักงาน <b>' + money(oweAmt) + ' บาท</b> (' + reimbWait.length + ' รายการ)' +
-        (oweAmt > s.systemCash ? ' — เงินกองกลางไม่พอคืน ต้องขอเติมเงิน' : '') + '</span>' : '') +
-      (holdsPending().length ? '<span class="e-hold-line">💼 ถือเงินรอจ่ายอยู่ด้วย <b>' + money(holdsTotal()) + ' บาท</b> (' + holdsPending().length + ' รายการ · ไม่ใช่เงินกองกลาง)' +
-        '<br>รวมเงินสดที่ถืออยู่ทั้งหมด <b>' + money(r2(s.drawerCash + holdsTotal())) + ' บาท</b></span>' : '') + '</div>';
-    var low = num(S.settings.lowAlert);
-    if (low > 0 && s.systemCash < low) {
-      html += '<div class="e-lowbar"><span>⚠️ เงินกองกลางเหลือ <b>' + money(s.systemCash) + ' บาท</b> ต่ำกว่า ' + money(low) + ' บาท — ควรเบิกเงินเข้ากองกลาง</span>' +
-        '<button type="button" class="ebtn ebtn-pri" data-e="report">📄 ทำรายงานขอเติมเงิน</button></div>';
-    }
-    html += '<div class="e-hello">วันนี้มีอะไรเกิดขึ้น? แตะปุ่มที่ตรงกับเรื่องนั้น</div><div class="e-grid">' +
+    var low = num(S.settings.lowAlert), isLow = low > 0 && s.systemCash < low;
+    var html = '<div class="e-cash e-cash2' + (isLow ? ' is-low' : '') + '"><div class="e-cash-row">' +
+      '<span class="e-greet">' + greet + '</span>' +
+      '<span class="e-cash-total">เงินกองกลางทั้งหมด <b class="e-cash-amt">' + money(s.systemCash) + '</b> บาท</span>' +
+      '<span class="e-pockets"><span class="e-pocket">💵 ลิ้นชัก <b>' + money(s.drawerCash) + '</b></span><span class="e-pocket">📲 บัญชี <b>' + money(s.bankBalance) + '</b></span></span>' +
+      (isLow ? '<span class="e-cash-warn">⚠️ เหลือน้อย (ต่ำกว่า ' + money(low) + ') <button type="button" class="ebtn ebtn-pri ebtn-sm" data-e="report">📄 ขอเติมเงิน</button></span>' : '') +
+      '</div>' +
+      (reimbWait.length ? '<div class="e-owe-line">⚠ ค้างคืนเงินพนักงาน <b>' + money(oweAmt) + ' บาท</b> (' + reimbWait.length + ' รายการ)' +
+        (oweAmt > s.systemCash ? ' — เงินกองกลางไม่พอคืน ต้องขอเติมเงิน' : '') + '</div>' : '') +
+      (holdsPending().length ? '<div class="e-hold-line">💼 ถือเงินรอจ่ายอยู่ด้วย <b>' + money(holdsTotal()) + ' บาท</b> (' + holdsPending().length + ' รายการ · ไม่ใช่เงินกองกลาง) · รวมเงินสดที่ถืออยู่ทั้งหมด <b>' + money(r2(s.drawerCash + holdsTotal())) + ' บาท</b></div>' : '') + '</div>';
+    var tiles = '<div class="e-hello">วันนี้มีอะไรเกิดขึ้น? แตะปุ่มที่ตรงกับเรื่องนั้น</div><div class="e-grid">' +
       eAct('advance', '💵', 'มีคนมาขอเบิกเงิน', 'ให้เงินไปซื้อของ') +
       eAct('bill', '🧾', 'มีคนเอาบิลมาคืน', waitBill.length ? 'พร้อมเงินทอน · รออยู่ ' + waitBill.length + ' คน' : 'พร้อมเงินทอน') +
       eAct('reimb', '↩️', 'มีคนจ่ายเงินตัวเองไปก่อน', 'ถือบิลมาขอเงินคืน') +
       eAct('delivery', '🛵', 'จ่ายค่ารถส่งงาน', 'ให้พนักงานขี่รถไปส่งของ (ไม่มีบิล)') +
       eAct('topup', '🏦', 'เบิกเงินเข้ากองกลาง', 'จากบริษัท / ลูกค้าจ่ายเงินสด') +
       (HOLDS_OK ? eAct('holdin', '💼', 'รับเงินมาจ่ายแทนบริษัท', 'เช่น ขึ้นเช็คเงินสดมาจ่ายค่าเช่าบ้าน') : '') +
-      (PB_OK ? eAct('pbin', '🧾', 'ตั้งบิลรอจ่าย (ใบวางบิล)', 'ค่าโทรศัพท์ ค่าอินเทอร์เน็ต ที่จะเอาเงินกองกลางไปจ่าย · นำเข้า PLAYLST2 ได้') : '') +
+      (PB_OK ? eAct('pbin', '🧾', 'ตั้งบิลรอจ่าย (ใบวางบิล)', 'ค่าโทรศัพท์ / อินเทอร์เน็ต · นำเข้า PLAYLST2 ได้') : '') +
       eAct('count', '🪙', 'นับเงินก่อนกลับบ้าน', 'ทำทุกเย็น') +
       eAct('report', '📄', 'เงินใกล้หมด ขอเติม', 'ทำรายงานส่งหัวหน้า') + '</div>';
     var todo = '';
@@ -2918,7 +2936,10 @@
       todo += eTodo(t, 'รอบิลจาก: <b>' + esc(t.Requester) + '</b> — ' + esc(t.Description) + ' — ให้ไป ' + money(t.TotalPaid) + ' บาท (' + chIcon(t.PayChannel) + ')' +
         (n ? ' <span class="' + (n >= 3 ? 'e-late' : 'e-muted') + '">(' + n + ' วันแล้ว)</span>' : ' <span class="e-muted">(วันนี้)</span>'), 'billfor', 'เอาบิลมาแล้ว');
     });
-    if (todo) html += '<h3 class="e-h3">เรื่องที่ต้องตาม</h3><div class="e-todos">' + todo + '</div>';
+    // เรื่องที่ต้องตาม ขึ้นก่อนปุ่ม — จอเตี้ยก็เห็นทันที
+    var nTodo = (todo.match(/class="e-todo /g) || []).length + (todo.match(/class="e-todo"/g) || []).length;
+    if (todo) html += '<h3 class="e-h3 e-todo-h">📌 เรื่องที่ต้องตาม <span class="e-todo-n">' + nTodo + '</span></h3><div class="e-todos">' + todo + '</div>';
+    html += tiles;
     var paysH = HP_ROWS.slice().sort(function (a, b) { var ka = String(a.PaidDate).slice(0, 10) + a.PayId, kb = String(b.PaidDate).slice(0, 10) + b.PayId; return ka < kb ? 1 : -1; }).slice(0, 5);
     if (paysH.length) html += '<details class="e-holdhist"><summary>💼 ประวัติการจ่ายเงินรอจ่าย (' + paysH.length + ' รายการล่าสุด) — แก้ไข / พิมพ์ใบปะหน้าซ้ำได้</summary>' +
       paysH.map(function (x) {

@@ -1646,6 +1646,20 @@ create or replace function pc_public_settings() returns jsonb language sql stabl
     'categories', to_jsonb(pc_categories()), 'maxPerTxn', pc_setting('maxPerTxn'), 'lowAlert', pc_setting('lowAlert'), 'liffId', pc_setting('liffId'), 'notifyStaff', pc_setting('notifyStaff'),
     'pettyPolicy', pc_setting('pettyPolicy'), 'voucherPrint', pc_setting('voucherPrint')) $$;
 
+-- แก้ "จ่ายให้" (ชื่อตามบิล ที่พิมพ์ในใบสำคัญจ่าย) อย่างเดียว — ผู้ขอเบิกยังเป็นชื่อพนักงานเหมือนเดิม
+create or replace function pc_set_payee(p jsonb, usr text) returns jsonb language plpgsql as $$
+declare t pc_txns; v text;
+begin
+  t := pc_get_txn(p->>'txnId');
+  if t."Status" = 'ยกเลิก' then perform pc_err('รายการที่ยกเลิกแล้วแก้ไม่ได้'); end if;
+  v := pc_txt(p->>'payee', 'จ่ายให้ (ชื่อตามบิล)', 200);
+  if v = btrim(t."Requester") then v := ''; end if;     -- ชื่อเดียวกับผู้ขอเบิก ไม่ต้องเก็บซ้ำ
+  if v is not distinct from t."Payee" then return jsonb_build_object('txnId', t."TxnId", 'payee', v); end if;
+  update pc_txns set "Payee" = v, "UpdatedAt" = pc_now(), "UpdatedBy" = usr where "TxnId" = t."TxnId";
+  perform pc_audit(usr, 'แก้ชื่อจ่ายให้ (ใบสำคัญจ่าย)', 'Transaction', t."TxnId", jsonb_build_object('from', t."Payee", 'to', v));
+  return jsonb_build_object('txnId', t."TxnId", 'payee', v);
+end $$;
+
 create or replace function pc_api(action text, payload jsonb default '{}') returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare usr text; p jsonb := coalesce(payload, '{}'); res jsonb;
@@ -1686,6 +1700,7 @@ begin
     when 'billCancel' then pc_bill_cancel(p, usr)
     when 'createTxnTax' then pc_create_txn_tax(p, usr)
     when 'saveVoucherPrint' then pc_save_voucher_print(p, usr)
+    when 'setPayee' then pc_set_payee(p, usr)
     else null end;
   if res is null then perform pc_err('ไม่รู้จักคำสั่ง ' || coalesce(action, '')); end if;
   if action = 'deleteRecord' and coalesce(p->>'kind', '') = 'topup' then perform pc_hold_unlink_topup(btrim(coalesce(p->>'id', ''))); end if;
@@ -1700,7 +1715,7 @@ do $$
 declare f record;
 begin
   for f in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-           where n.nspname = 'public' and (p.proname like 'pc\_bill%' or p.proname like 'pc\_hold%' or p.proname in ('pc_tax_calc', 'pc_create_txn_tax', 'pc_save_voucher_print', 'pc_vp_num')) loop
+           where n.nspname = 'public' and (p.proname like 'pc\_bill%' or p.proname like 'pc\_hold%' or p.proname in ('pc_tax_calc', 'pc_create_txn_tax', 'pc_save_voucher_print', 'pc_vp_num', 'pc_set_payee')) loop
     execute format('revoke all on function %s from public, anon, authenticated', f.sig);
   end loop;
 end $$;

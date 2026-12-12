@@ -4490,15 +4490,22 @@ function printVouchers(list, mode){
         '<div style="font-weight:bold;font-size:15px;margin-bottom:10px">🖨 ใบสำคัญจ่าย ' + esc(t.TxnId) + ' — ตรวจ/แก้ก่อนพิมพ์</div>' +
         '<label style="display:block;margin-bottom:3px">จ่ายให้</label><input class="e-in" data-f="payee" maxlength="200" list="dl-payee" style="width:100%;box-sizing:border-box" value="' + esc(base.payee) + '">' + payeeList() +
         '<label style="display:block;margin:10px 0 3px">รายการ (บรรทัดแรก)</label><input class="e-in" data-f="text" maxlength="200" style="width:100%;box-sizing:border-box" value="' + esc(base.lines[0].t) + '">' +
-        '<div class="e-muted e-small" style="margin-top:6px">ที่คีย์ตอนเบิก: ' + esc(t.Description) + ' · หมวด ' + esc(t.Category) + '<br>ค่าที่แก้จะจำไว้ในเครื่องนี้ พิมพ์ซ้ำครั้งหน้าใช้ค่าเดิม</div>' +
+        '<div class="e-muted e-small" style="margin-top:6px">ผู้ขอเบิก: ' + esc(t.Requester) + ' · ที่คีย์ตอนเบิก: ' + esc(t.Description) + ' · หมวด ' + esc(t.Category) +
+          '<br><b>จ่ายให้</b> = ชื่อตามบิล (ร้าน/บริษัท) — กดพิมพ์แล้ว<b>บันทึกลงระบบ</b> ทุกเครื่องเห็นเหมือนกัน · ผู้ขอเบิกยังเป็นชื่อพนักงานเหมือนเดิม<br>ข้อความรายการที่แก้ จำไว้ในเครื่องนี้</div>' +
         '<div style="display:flex;gap:8px;justify-content:space-between;margin-top:14px;flex-wrap:wrap">' +
         '<button type="button" class="ebtn" data-x="r" title="กลับไปใช้ชื่อหมวด/ชื่อตามบิล">↺ ค่าเริ่มต้น</button>' +
         '<span style="display:flex;gap:8px"><button type="button" class="ebtn" data-x="0">ยกเลิก</button><button type="button" class="ebtn ebtn-pri" data-x="1">🖨 พิมพ์</button></span></div></div>';
       var f = function (k) { return bg.querySelector('[data-f="' + k + '"]'); };
       var done = function (v) { document.removeEventListener('keydown', key, true); bg.remove(); resolve(v); };
-      var go = function () {
+      var go = async function () {
         var v = { payee: f('payee').value.trim(), text: f('text').value.trim() };
-        vOverride(t.TxnId, (v.payee !== dflt.payee || v.text !== dflt.text) ? v : null);
+        var stored = String(t.Payee || '').trim() || String(t.Requester || '').trim();
+        // "จ่ายให้" บันทึกลงฐานข้อมูล (ทุกเครื่องเห็น) · ข้อความรายการยังจำไว้ในเครื่องนี้
+        if (v.payee && v.payee !== stored && !/^PC-TEST/.test(t.TxnId)) {
+          try { var r = await call('setPayee', { txnId: t.TxnId, payee: v.payee, clientRequestId: rid() }); t.Payee = r && r.payee !== undefined ? r.payee : v.payee; }
+          catch (e) { toast('บันทึกชื่อจ่ายให้ไม่สำเร็จ: ' + e.message, 'err'); return; }
+        }
+        vOverride(t.TxnId, v.text !== vLineText(t) ? { text: v.text } : null);
         done(true);
       };
       var key = function (e) { if (e.key === 'Escape') { e.stopPropagation(); done(false); } if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); go(); } };
@@ -4658,7 +4665,7 @@ function printVouchers(list, mode){
       (list.length ? list.map(function (t) {
         var fs = friendlyStatus(t), amt = t.ActualAmount !== '' ? t.ActualAmount : (t.PaidAmount !== '' ? t.TotalPaid : t.RequestedAmount);
         var canPrint = t.Status !== st.CANCELLED && (t.Status !== st.PENDING || isReimbT(t));
-        return '<tr><td class="nowrap e-small">' + esc(t.TxnId) + '</td><td class="nowrap">' + thDate(t.PaidDate || t.RequestDate) + '</td><td>' + esc(t.Requester) + '</td><td>' + esc(t.Description) + '</td><td class="r">' + money(amt) + '</td>' +
+        return '<tr><td class="nowrap e-small">' + esc(t.TxnId) + '</td><td class="nowrap">' + thDate(t.PaidDate || t.RequestDate) + '</td><td>' + esc(t.Requester) + (t.Payee && t.Payee !== t.Requester ? '<div class="e-muted e-small">จ่ายให้ ' + esc(t.Payee) + '</div>' : '') + '</td><td>' + esc(t.Description) + '</td><td class="r">' + money(amt) + '</td>' +
           '<td><span class="e-pill tone-' + fs[1] + '">' + fs[0] + '</span></td><td class="nowrap">' + (canPrint ? '<button type="button" class="e-mini" style="background:#e8f0fc;color:#2f5fd0" data-e="voucher" data-v="' + esc(t.TxnId) + '" title="พิมพ์ใบสำคัญจ่าย">🖨 พิมพ์ใบสำคัญจ่าย</button>' : '') +
             (canDel('txn') && roundOpen(t.RoundId) ? ' <button type="button" class="e-mini" data-e="deltxn" data-v="' + esc(t.TxnId) + '" title="ลบรายการนี้ (บันทึกซ้ำ / บันทึกผิด)">🗑 ลบ</button>' : '') + '</td></tr>';
       }).join('') : '<tr><td colspan="7" class="e-muted">ไม่มีรายการ</td></tr>') + '</tbody></table>';

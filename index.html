@@ -657,12 +657,14 @@
       <div class="panel" style="max-width:760px">
         <h4>การพิมพ์ใบสำคัญจ่าย (ฟอร์มเดียวกับระบบจ่ายเช็ค · A5 แนวนอน)</h4>
         <div class="filters">
-          <div class="fg w2"><label>รูปแบบ</label><select id="vs-mode"><option value="new">แบบใหม่ (ปี 2570 — คู่กับใบสำคัญรับ Autoflight)</option><option value="full">ทั้งใบ แบบ Excel เดิม (กระดาษฟ้าเปล่า)</option></select></div>
+          <div class="fg w2"><label>รูปแบบ</label><select id="vs-mode"><option value="full">ทั้งใบ แบบ Excel เดิม (กระดาษฟ้าเปล่า)</option><option value="new">แบบใหม่ (ปี 2570 — คู่กับใบสำคัญรับ Autoflight)</option></select></div>
           <div class="fg" style="width:95px"><label>เลื่อนขวา (มม.)</label><input type="number" id="vs-x" step="0.5"></div>
           <div class="fg" style="width:95px"><label>เลื่อนลง (มม.)</label><input type="number" id="vs-y" step="0.5"></div>
           <div class="fg" style="width:85px"><label>ขนาด (%)</label><input type="number" id="vs-scale" step="0.5"></div>
           <div class="fg" style="width:90px"><label>ตัวอักษร (%)</label><input type="number" id="vs-font" step="5"></div>
           <div class="fg"><label>ชื่อผู้ลงบัญชี</label><input type="text" id="vs-prep" maxlength="50"></div>
+          <div class="fg full"><label style="font-weight:normal"><input type="checkbox" id="vs-local"> ใช้ค่านี้<b>เฉพาะเครื่องนี้</b> (เครื่องนี้พิมพ์เพี้ยนจากเครื่องอื่น) — ไม่ติ๊ก = บันทึกเป็นค่ากลาง ทุกเครื่องใช้ตาม</label>
+            <div class="small" id="vs-src" style="margin-top:4px"></div></div>
           <div class="fg btns"><button type="button" class="btn pri" id="vs-save">บันทึก</button><button type="button" class="btn" id="vs-test">พิมพ์ทดสอบ</button></div>
         </div>
         <div class="muted small">ค่าติดลบ = เลื่อนซ้าย/ขึ้น · เก็บไว้ในเครื่องนี้ · ตอนพิมพ์เลือกกระดาษ A5 และระยะขอบ Default</div>
@@ -825,7 +827,8 @@
         categories: getCategories_(m),
         maxPerTxn: m.maxPerTxn === undefined ? '' : m.maxPerTxn,
         lowAlert: m.lowAlert === undefined ? '' : m.lowAlert,
-        pettyPolicy: String(m.pettyPolicy || '').replace(/\\n/g, '\n')
+        pettyPolicy: String(m.pettyPolicy || '').replace(/\\n/g, '\n'),
+        voucherPrint: m.voucherPrint || ''
       };
     }
 
@@ -4259,11 +4262,17 @@ function bahtText(num){
 }
   var m2 = function (n) { return (n === '' || n == null || isNaN(n)) ? '' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
   var dShort = function (v) { var m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? (+m[3]) + '/' + (+m[2]) + '/' + (+m[1] + 543) : ''; };
-function getCal(){
-  let c = {};
-  try{ c = JSON.parse(localStorage.getItem('bp_vcal') || '{}'); }catch(e){}
-  return { x: Number(c.x) || 0, y: Number(c.y) || 0, scale: Number(c.scale) || 100, font: Number(c.font) || 100, preparer: c.preparer || '' };
+/** การตั้งค่าพิมพ์ใบสำคัญจ่าย: ค่าเฉพาะเครื่อง (ถ้าตั้งไว้) → ค่ากลางในฐานข้อมูล → ค่าเก่าในเครื่อง → ค่าเริ่มต้น */
+function vpShared(){ try{ var v = S.settings && S.settings.voucherPrint; return v ? (typeof v === 'string' ? JSON.parse(v) : v) : null; }catch(e){ return null; } }
+function vpLocal(){ try{ return JSON.parse(localStorage.getItem('bp_vlocal') || 'null'); }catch(e){ return null; } }
+function vpLegacy(){ try{ var c = localStorage.getItem('bp_vcal'), m = localStorage.getItem('bp_vmode'); if(!c && !m) return null; var o = JSON.parse(c || '{}'); o.mode = m || 'full'; return o; }catch(e){ return null; } }
+function vpSource(){ return vpLocal() ? 'local' : vpShared() ? 'shared' : vpLegacy() ? 'legacy' : 'default'; }
+function vpGet(){
+  var c = vpLocal() || vpShared() || vpLegacy() || {};
+  var mode = c.mode === 'items' ? 'full' : (c.mode || 'full');
+  return { mode: mode, x: Number(c.x) || 0, y: Number(c.y) || 0, scale: Number(c.scale) || 100, font: Number(c.font) || 100, preparer: c.preparer || '' };
 }
+function getCal(){ return vpGet(); }
 // ---------- วาดใบสำคัญจ่าย A5 แนวนอน ตามฟอร์ม Excel (พิกัดวัดจากหน้าฟอร์ม กว้าง 928 × สูง 600 หน่วย) ----------
 const FW = 928, FH = 600;
 const BOX_W = 192, BOX_H = 124, LEFT = 9, TOP = 10;   // มม. — ขยับ/ย่อขยายได้ที่ "ตั้งตำแหน่งพิมพ์"
@@ -4424,7 +4433,7 @@ function printVouchers(list, mode){
   d.close();
   setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); }, 300);
 }
-  function voucherMode() { var m = 'new'; try { m = localStorage.getItem('bp_vmode') || 'new'; } catch (e) {} return m === 'items' ? 'full' : m; }
+  function voucherMode() { return vpGet().mode; }
 
   /** แปลงรายการเงินสดย่อย -> ข้อมูลใบสำคัญจ่าย (โครงเดียวกับระบบจ่ายเช็ค) */
   function voucherFromTxn(t) {
@@ -4520,21 +4529,39 @@ function printVouchers(list, mode){
 
   // ---------- ตั้งค่าการพิมพ์ใบสำคัญจ่าย (หน้า ตั้งค่า) ----------
   function fillVoucherSettings() {
-    var c = getCal();
-    $('#vs-mode').value = voucherMode(); $('#vs-x').value = c.x; $('#vs-y').value = c.y;
+    var c = vpGet(), src = vpSource();
+    $('#vs-mode').value = c.mode; $('#vs-x').value = c.x; $('#vs-y').value = c.y;
     $('#vs-scale').value = c.scale; $('#vs-font').value = c.font; $('#vs-prep').value = c.preparer;
+    $('#vs-local').checked = src === 'local';
+    $('#vs-src').innerHTML = { local: '⚠️ เครื่องนี้ใช้<b>ค่าเฉพาะเครื่อง</b> (ไม่ตามค่ากลาง) — เอาติ๊กออกแล้วบันทึก เพื่อกลับไปใช้ค่ากลาง',
+      shared: '✓ ใช้<b>ค่ากลาง</b>จากฐานข้อมูล (ทุกเครื่องเหมือนกัน)',
+      legacy: '⚠️ ยังใช้ค่าเดิมที่จำไว้ในเครื่องนี้ — กด "บันทึก" 1 ครั้ง เพื่อตั้งเป็น<b>ค่ากลาง</b>ให้ทุกเครื่อง',
+      'default': 'ยังไม่เคยตั้ง — ใช้ค่าเริ่มต้น (ทั้งใบ แบบ Excel เดิม) · กด "บันทึก" เพื่อตั้งเป็นค่ากลาง' }[src];
   }
-  function saveVoucherSettings() {
+  function vsRead() {
+    return { mode: $('#vs-mode').value, x: +$('#vs-x').value || 0, y: +$('#vs-y').value || 0, scale: +$('#vs-scale').value || 100,
+      font: +$('#vs-font').value || 100, preparer: $('#vs-prep').value.trim() };
+  }
+  /** บันทึก: ติ๊ก "เฉพาะเครื่องนี้" = เก็บในเครื่อง · ไม่ติ๊ก = บันทึกค่ากลางลงฐานข้อมูล (ทุกเครื่องใช้ตาม) */
+  async function saveVoucherSettings(quiet) {
+    var v = vsRead();
+    if ($('#vs-local').checked) { try { localStorage.setItem('bp_vlocal', JSON.stringify(v)); } catch (e) {} if (!quiet) toast('บันทึกค่าเฉพาะเครื่องนี้แล้ว'); fillVoucherSettings(); return true; }
+    var sh = vpShared();
+    try { localStorage.removeItem('bp_vlocal'); } catch (e) {}
+    if (sh && ['mode', 'x', 'y', 'scale', 'font', 'preparer'].every(function (k) { return String(sh[k] === undefined ? '' : sh[k]) === String(v[k]); })) { if (!quiet) toast('ค่ากลางเหมือนเดิม'); fillVoucherSettings(); return true; }
+    setBusy(true);
     try {
-      localStorage.setItem('bp_vmode', $('#vs-mode').value);
-      localStorage.setItem('bp_vcal', JSON.stringify({ x: +$('#vs-x').value || 0, y: +$('#vs-y').value || 0, scale: +$('#vs-scale').value || 100,
-        font: +$('#vs-font').value || 100, preparer: $('#vs-prep').value.trim() }));
-    } catch (e) {}
+      var r = await call('saveVoucherPrint', Object.assign({ clientRequestId: rid() }, v));
+      S.settings.voucherPrint = JSON.stringify(r || v);
+      if (!quiet) toast('บันทึกค่ากลางแล้ว — ทุกเครื่องจะพิมพ์ตามนี้');
+      fillVoucherSettings(); return true;
+    } catch (e) { toast(e.message, 'err'); return false; }
+    finally { setBusy(false); }
   }
   function bindVoucherSettings() {
-    $('#vs-save').addEventListener('click', function () { saveVoucherSettings(); toast('บันทึกการตั้งค่าการพิมพ์แล้ว'); });
-    $('#vs-test').addEventListener('click', function () {
-      saveVoucherSettings();
+    $('#vs-save').addEventListener('click', function () { saveVoucherSettings(); });
+    $('#vs-test').addEventListener('click', async function () {
+      if (!(await saveVoucherSettings(true))) return;
       printVoucher({ TxnId: 'PC-TEST', TxnType: 'ทดรองจ่าย', Requester: 'ทดสอบ ตำแหน่งพิมพ์', Description: 'ซื้ออุปกรณ์สำนักงาน (ทดสอบ)', Category: 'อุปกรณ์สำนักงาน',
         RequestedAmount: 500, PaidAmount: 500, TotalPaid: 500, ActualAmount: 430, ChangeReturned: 70, PaidDate: S.today, ReceivedDate: S.today, Status: S.statuses.CLOSED, VoucherNo: '' }, true);
     });

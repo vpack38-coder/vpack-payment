@@ -463,8 +463,8 @@
     <div class="row report-filters" style="margin-top:8px">
       <label>รูปแบบพิมพ์</label>
       <select id="vMode">
-        <option value="new">แบบใหม่ (ปี 2570 — คู่กับใบสำคัญรับ Autoflight)</option>
         <option value="full">ทั้งใบ แบบ Excel เดิม (กระดาษฟ้าเปล่า)</option>
+        <option value="new">แบบใหม่ (ปี 2570 — คู่กับใบสำคัญรับ Autoflight)</option>
         <option value="items">เฉพาะช่องรายการ (พิมพ์ทับใบที่พิมพ์จาก Excel แล้ว)</option>
       </select>
       <button class="btn-ghost btn-small" id="vCalib">⚙ ตั้งตำแหน่งพิมพ์</button>
@@ -477,6 +477,8 @@
       <label>ขนาด (%)</label><input type="number" id="vScale" step="0.5" style="width:70px">
       <label>ตัวอักษร (%)</label><input type="number" id="vFont" step="5" style="width:65px" title="ถ้าตัวหนังสือล้นช่อง ให้ลดลง เช่น 90">
       <label>ชื่อผู้ลงบัญชี</label><input type="text" id="vPreparer" style="width:130px">
+      <label style="font-weight:normal" title="ติ๊กเมื่อเครื่องนี้พิมพ์เพี้ยนจากเครื่องอื่น"><input type="checkbox" id="vLocal"> เฉพาะเครื่องนี้</label>
+      <span id="vSrc" style="font-size:12.5px"></span>
       <button class="btn-primary btn-small" id="vCalibSave">บันทึก</button>
       <button class="btn-ghost btn-small" id="vTest">พิมพ์ทดสอบ</button>
       <span class="hint" style="margin:0">ค่าติดลบ = เลื่อนซ้าย/ขึ้น · เก็บไว้ในเครื่องนี้</span>
@@ -932,6 +934,9 @@ async function startApp(){
   try{
     const set = await fetchAll('pc_settings', 'Key');
     const row = set.find(r => r.Key === 'adminUsers');
+    const vp = set.find(r => r.Key === 'voucherPrint'); VP_SHARED = null;
+    try{ VP_SHARED = vp && vp.Value ? JSON.parse(vp.Value) : null; }catch(e){}
+    vpFill();
     IS_ADMIN = String(row && row.Value || 'admin').replace(/\s/g, '').split(',').includes(USER);
   }catch(e){ IS_ADMIN = false; }
   document.body.classList.toggle('admin', IS_ADMIN);
@@ -1686,8 +1691,8 @@ function setVRange(from, to){ $('#vFrom').value = from ? fmtDate(from) : ''; $('
 $('#vThisMonth').onclick = () => { const n = new Date(); setVRange(ymd(new Date(n.getFullYear(), n.getMonth(), 1)), ymd(new Date(n.getFullYear(), n.getMonth() + 1, 0))); };
 $('#vLastMonth').onclick = () => { const n = new Date(); setVRange(ymd(new Date(n.getFullYear(), n.getMonth() - 1, 1)), ymd(new Date(n.getFullYear(), n.getMonth(), 0))); };
 $('#vClear').onclick = () => setVRange('', '');
-try{ $('#vMode').value = localStorage.getItem('bp_vmode') || 'full'; }catch(e){}
-$('#vMode').onchange = () => { try{ localStorage.setItem('bp_vmode', $('#vMode').value); }catch(e){} };
+// รูปแบบพิมพ์: เปลี่ยนแล้วบันทึกเป็นค่ากลาง (หรือค่าเฉพาะเครื่อง ถ้าเครื่องนี้ติ๊กไว้)
+$('#vMode').onchange = () => saveCal();
 
 $('#vPrintSel').onclick = () => {
   const list = vouchers.filter(v => vSelected.has(v.key));
@@ -2231,23 +2236,46 @@ async function migGo(){
   $('#migResult').innerHTML = `<span class="impOk">✓ ย้ายเสร็จ เพิ่ม ${added} รายการ${skipped ? ` (ข้ามที่มีแล้ว ${skipped})` : ''}</span> — ตรวจยอดในแท็บ "รายการวางบิล" และ "รายงาน" ให้ตรงกับชีตเดิม`;
 }
 
-// ---------- ตั้งตำแหน่งพิมพ์ (เก็บในเครื่อง) ----------
-function getCal(){
-  let c = {};
-  try{ c = JSON.parse(localStorage.getItem('bp_vcal') || '{}'); }catch(e){}
-  return { x: Number(c.x) || 0, y: Number(c.y) || 0, scale: Number(c.scale) || 100, font: Number(c.font) || 100, preparer: c.preparer || '' };
+// ---------- การตั้งค่าพิมพ์ใบสำคัญจ่าย: ค่ากลางในฐานข้อมูล (ใช้ร่วมกับเงินสดย่อย) · ติ๊ก "เฉพาะเครื่องนี้" ได้ ----------
+// ลำดับ: ค่าเฉพาะเครื่อง (bp_vlocal) → ค่ากลาง (pc_settings.voucherPrint) → ค่าเก่าในเครื่อง (bp_vcal/bp_vmode) → ค่าเริ่มต้น
+let VP_SHARED = null;
+function vpLocal(){ try{ return JSON.parse(localStorage.getItem('bp_vlocal') || 'null'); }catch(e){ return null; } }
+function vpLegacy(){ try{ const c = localStorage.getItem('bp_vcal'), m = localStorage.getItem('bp_vmode'); if(!c && !m) return null; return { ...JSON.parse(c || '{}'), mode: m || 'full' }; }catch(e){ return null; } }
+function vpSource(){ return vpLocal() ? 'local' : VP_SHARED ? 'shared' : vpLegacy() ? 'legacy' : 'default'; }
+function vpGet(){
+  const c = vpLocal() || VP_SHARED || vpLegacy() || {};
+  return { mode: c.mode || 'full', x: Number(c.x) || 0, y: Number(c.y) || 0, scale: Number(c.scale) || 100, font: Number(c.font) || 100, preparer: c.preparer || '' };
+}
+function getCal(){ return vpGet(); }
+function vpFill(){
+  const c = vpGet(), src = vpSource();
+  $('#vMode').value = c.mode;
+  $('#vOffX').value = c.x; $('#vOffY').value = c.y; $('#vScale').value = c.scale; $('#vFont').value = c.font; $('#vPreparer').value = c.preparer;
+  $('#vLocal').checked = src === 'local';
+  $('#vSrc').innerHTML = { local: '⚠️ เครื่องนี้ใช้<b>ค่าเฉพาะเครื่อง</b>', shared: '✓ ใช้<b>ค่ากลาง</b> (ทุกเครื่องเหมือนกัน)',
+    legacy: '⚠️ ยังใช้ค่าเดิมในเครื่องนี้ — กดบันทึก 1 ครั้งเพื่อตั้งเป็น<b>ค่ากลาง</b>', 'default': 'ยังไม่เคยตั้ง — กดบันทึกเพื่อตั้งเป็นค่ากลาง' }[src];
+}
+async function saveCal(quiet){
+  const v = { mode: $('#vMode').value, x: +$('#vOffX').value || 0, y: +$('#vOffY').value || 0, scale: +$('#vScale').value || 100, font: +$('#vFont').value || 100, preparer: $('#vPreparer').value.trim() };
+  if($('#vLocal').checked){ try{ localStorage.setItem('bp_vlocal', JSON.stringify(v)); }catch(e){} if(!quiet) toast('บันทึกค่าเฉพาะเครื่องนี้แล้ว'); vpFill(); return true; }
+  try{ localStorage.removeItem('bp_vlocal'); }catch(e){}
+  if(VP_SHARED && ['mode', 'x', 'y', 'scale', 'font', 'preparer'].every(k => String(VP_SHARED[k] ?? '') === String(v[k]))){ if(!quiet) toast('ค่ากลางเหมือนเดิม'); vpFill(); return true; }
+  try{
+    const res = await sb().rpc('pc_api', { action: 'saveVoucherPrint', payload: v });
+    if(res.error) throw res.error;
+    VP_SHARED = res.data || v;
+    if(!quiet) toast('บันทึกค่ากลางแล้ว — ทุกเครื่องจะพิมพ์ตามนี้');
+    vpFill(); return true;
+  }catch(e){ toast(niceErr(e), true); return false; }
 }
 $('#vCalib').onclick = () => {
-  const p = $('#vCalibPanel'), c = getCal();
+  const p = $('#vCalibPanel');
   p.style.display = p.style.display === 'none' ? 'flex' : 'none';
-  $('#vOffX').value = c.x; $('#vOffY').value = c.y; $('#vScale').value = c.scale; $('#vFont').value = c.font; $('#vPreparer').value = c.preparer;
+  vpFill();
 };
-function saveCal(){
-  try{ localStorage.setItem('bp_vcal', JSON.stringify({ x: +$('#vOffX').value || 0, y: +$('#vOffY').value || 0, scale: +$('#vScale').value || 100, font: +$('#vFont').value || 100, preparer: $('#vPreparer').value.trim() })); }catch(e){}
-}
-$('#vCalibSave').onclick = () => { saveCal(); toast('บันทึกตำแหน่งพิมพ์แล้ว'); };
-$('#vTest').onclick = () => {
-  saveCal();
+$('#vCalibSave').onclick = () => saveCal();
+$('#vTest').onclick = async () => {
+  if(!(await saveCal(true))) return;
   const L = blankLines();
   L[0] = { t: 'จ่ายชำระ ค่าวัตถุดิบ สติกเกอร์ (ทดสอบ)', a: '', dr: 1234.56, cr: '' };
   L[2] = { t: 'ภาษีเงินได้นิติบุคคลหัก ณ ที่จ่าย (ค่าบริการ 3%)', a: '', dr: '', cr: 34.56 };

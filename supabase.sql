@@ -1402,6 +1402,7 @@ grant execute on function pc_api(text, jsonb) to authenticated;
 -- อัปเดต: บิลรอจ่ายจากเงินสดย่อย (ค่าโทรศัพท์ ค่าอินเทอร์เน็ต ฯลฯ ที่เอาเงินกองกลางไปจ่าย)
 -- นำเข้าจาก PLAYLST2.CSV (ใบรับวางบิลเล่ม 2) หรือเพิ่มเอง → ขึ้นเตือนที่หน้าแรกจนกว่าจะกด "จ่ายแล้ว"
 -- กดจ่ายแล้ว = ระบบสร้างรายการเบิกเงินสดย่อย (PE...) ให้ พร้อมเลขที่ใบเสร็จ
+-- + เก็บการตั้งค่าพิมพ์ใบสำคัญจ่ายไว้ในฐานข้อมูล (ทุกเครื่องใช้ค่าเดียวกัน)
 -- รันใน Supabase → SQL Editor (รันซ้ำได้ ไม่เสียข้อมูล)
 -- =====================================================================
 
@@ -1613,6 +1614,38 @@ begin
   delete from pc_txn_tax where "TxnId" = tid;
 end $$;
 
+-- ===== การตั้งค่าพิมพ์ใบสำคัญจ่าย เก็บในฐานข้อมูล (ค่ากลาง ทุกเครื่อง) =====
+create or replace function pc_vp_num(x text, lo numeric, hi numeric, dflt numeric, label text) returns numeric language plpgsql immutable as $$
+declare n numeric;
+begin
+  if coalesce(btrim(x), '') = '' then return dflt; end if;
+  begin n := btrim(x)::numeric; exception when others then perform pc_err(label || ' ต้องเป็นตัวเลข'); end;
+  if n < lo or n > hi then perform pc_err(label || ' ต้องอยู่ระหว่าง ' || lo || ' ถึง ' || hi); end if;
+  return n;
+end $$;
+
+create or replace function pc_save_voucher_print(p jsonb, usr text) returns jsonb language plpgsql as $$
+declare m text; v jsonb; old text;
+begin
+  m := coalesce(nullif(btrim(p->>'mode'), ''), 'full');
+  if m not in ('new', 'full', 'items') then perform pc_err('รูปแบบใบสำคัญจ่ายไม่ถูกต้อง'); end if;
+  v := jsonb_build_object('mode', m,
+    'x', pc_vp_num(p->>'x', -30, 30, 0, 'เลื่อนขวา'), 'y', pc_vp_num(p->>'y', -30, 30, 0, 'เลื่อนลง'),
+    'scale', pc_vp_num(p->>'scale', 50, 150, 100, 'ขนาด'), 'font', pc_vp_num(p->>'font', 50, 150, 100, 'ตัวอักษร'),
+    'preparer', pc_txt(p->>'preparer', 'ชื่อผู้ลงบัญชี', 50));
+  old := pc_setting('voucherPrint');
+  perform pc_set_setting('voucherPrint', v::text);
+  perform pc_audit(usr, 'ตั้งค่าพิมพ์ใบสำคัญจ่าย', 'Settings', 'voucherPrint', jsonb_build_object('from', old, 'to', v));
+  return v;
+end $$;
+
+create or replace function pc_public_settings() returns jsonb language sql stable as $$
+  select jsonb_build_object(
+    'companyName', pc_setting('companyName'), 'custodianName', pc_setting('custodianName'),
+    'custodianEmail', pc_setting('custodianEmail'), 'targetFloat', pc_setting('targetFloat'),
+    'categories', to_jsonb(pc_categories()), 'maxPerTxn', pc_setting('maxPerTxn'), 'lowAlert', pc_setting('lowAlert'), 'liffId', pc_setting('liffId'), 'notifyStaff', pc_setting('notifyStaff'),
+    'pettyPolicy', pc_setting('pettyPolicy'), 'voucherPrint', pc_setting('voucherPrint')) $$;
+
 create or replace function pc_api(action text, payload jsonb default '{}') returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare usr text; p jsonb := coalesce(payload, '{}'); res jsonb;
@@ -1652,6 +1685,7 @@ begin
     when 'billEdit' then pc_bill_edit(p, usr)
     when 'billCancel' then pc_bill_cancel(p, usr)
     when 'createTxnTax' then pc_create_txn_tax(p, usr)
+    when 'saveVoucherPrint' then pc_save_voucher_print(p, usr)
     else null end;
   if res is null then perform pc_err('ไม่รู้จักคำสั่ง ' || coalesce(action, '')); end if;
   if action = 'deleteRecord' and coalesce(p->>'kind', '') = 'topup' then perform pc_hold_unlink_topup(btrim(coalesce(p->>'id', ''))); end if;
@@ -1666,7 +1700,7 @@ do $$
 declare f record;
 begin
   for f in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-           where n.nspname = 'public' and (p.proname like 'pc\_bill%' or p.proname like 'pc\_hold%' or p.proname in ('pc_tax_calc', 'pc_create_txn_tax')) loop
+           where n.nspname = 'public' and (p.proname like 'pc\_bill%' or p.proname like 'pc\_hold%' or p.proname in ('pc_tax_calc', 'pc_create_txn_tax', 'pc_save_voucher_print', 'pc_vp_num')) loop
     execute format('revoke all on function %s from public, anon, authenticated', f.sig);
   end loop;
 end $$;

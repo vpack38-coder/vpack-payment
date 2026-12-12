@@ -1632,7 +1632,9 @@ begin
   v := jsonb_build_object('mode', m,
     'x', pc_vp_num(p->>'x', -30, 30, 0, 'เลื่อนขวา'), 'y', pc_vp_num(p->>'y', -30, 30, 0, 'เลื่อนลง'),
     'scale', pc_vp_num(p->>'scale', 50, 150, 100, 'ขนาด'), 'font', pc_vp_num(p->>'font', 50, 150, 100, 'ตัวอักษร'),
-    'preparer', pc_txt(p->>'preparer', 'ชื่อผู้ลงบัญชี', 50));
+    'preparer', pc_txt(p->>'preparer', 'ชื่อผู้ลงบัญชี', 50),
+    'sx', pc_vp_num(p->>'sx', 50, 200, 100, 'ยืดแนวนอน'), 'sy', pc_vp_num(p->>'sy', 50, 200, 100, 'ยืดแนวตั้ง'),
+    'pw', pc_vp_num(p->>'pw', 100, 400, 210, 'กว้างกระดาษ'), 'ph', pc_vp_num(p->>'ph', 100, 400, 148, 'สูงกระดาษ'));
   old := pc_setting('voucherPrint');
   perform pc_set_setting('voucherPrint', v::text);
   perform pc_audit(usr, 'ตั้งค่าพิมพ์ใบสำคัญจ่าย', 'Settings', 'voucherPrint', jsonb_build_object('from', old, 'to', v));

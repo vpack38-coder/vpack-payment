@@ -663,6 +663,10 @@
           <div class="fg" style="width:85px"><label>ขนาด (%)</label><input type="number" id="vs-scale" step="0.5"></div>
           <div class="fg" style="width:90px"><label>ตัวอักษร (%)</label><input type="number" id="vs-font" step="5"></div>
           <div class="fg"><label>ชื่อผู้ลงบัญชี</label><input type="text" id="vs-prep" maxlength="50"></div>
+          <div class="fg" style="width:95px"><label title="ยืดฟอร์มเฉพาะแนวนอน">ยืดแนวนอน (%)</label><input type="number" id="vs-sx" step="1"></div>
+          <div class="fg" style="width:95px"><label title="ยืดฟอร์มเฉพาะแนวตั้ง">ยืดแนวตั้ง (%)</label><input type="number" id="vs-sy" step="1"></div>
+          <div class="fg" style="width:105px"><label>กว้างกระดาษ (มม.)</label><input type="number" id="vs-pw" step="1"></div>
+          <div class="fg" style="width:100px"><label>สูงกระดาษ (มม.)</label><input type="number" id="vs-ph" step="1"></div>
           <div class="fg full"><label style="font-weight:normal"><input type="checkbox" id="vs-local"> ใช้ค่านี้<b>เฉพาะเครื่องนี้</b> (เครื่องนี้พิมพ์เพี้ยนจากเครื่องอื่น) — ไม่ติ๊ก = บันทึกเป็นค่ากลาง ทุกเครื่องใช้ตาม</label>
             <div class="small" id="vs-src" style="margin-top:4px"></div></div>
           <div class="fg btns"><button type="button" class="btn pri" id="vs-save">บันทึก</button><button type="button" class="btn" id="vs-test">พิมพ์ทดสอบ</button></div>
@@ -1746,7 +1750,7 @@
     return '<tr data-id="' + esc(t.TxnId) + '">' +
       '<td class="nowrap">' + esc(t.TxnId) + '</td>' +
       '<td class="nowrap">' + thDate(t.RequestDate) + '</td>' +
-      '<td>' + esc(t.Requester) + '</td>' +
+      '<td>' + esc(t.Requester) + (t.Payee && t.Payee !== t.Requester ? '<div class="muted small">จ่ายให้ ' + esc(t.Payee) + '</div>' : '') + '</td>' +
       '<td class="desc">' + (isDelivery(t) ? '<span class="badge b-reimb">ค่ารถส่งงาน</span> ' : t.TxnType === 'สำรองจ่าย (เบิกคืน)' ? '<span class="badge b-reimb">เบิกคืน</span> ' : '') + esc(t.Description) + (t.Note ? '<div class="muted small">' + esc(t.Note) + '</div>' : '') + '</td>' +
       (compact ? '' : '<td>' + esc(t.Category) + '</td>') +
       '<td class="r">' + money(t.RequestedAmount) + '</td>' +
@@ -1873,6 +1877,7 @@
     return '<div class="infobox"><dl class="kv">' +
       '<dt>เลขที่</dt><dd>' + esc(t.TxnId) + ' — ' + statusBadge(t.Status) + '</dd>' +
       '<dt>ผู้ขอเบิก</dt><dd>' + esc(t.Requester) + '</dd>' +
+      (t.Payee && t.Payee !== t.Requester ? '<dt>จ่ายให้ (ตามบิล)</dt><dd>' + esc(t.Payee) + '</dd>' : '') +
       '<dt>รายละเอียด</dt><dd>' + esc(t.Description) + '</dd>' +
       '<dt>ขอเบิก</dt><dd>' + money(t.RequestedAmount) + ' บาท' + (t.PaidAmount !== '' ? ' | จ่ายแล้ว ' + money(t.PaidAmount) + ' บาท (' + thDate(t.PaidDate) + ')' : '') + '</dd>' +
       '</dl></div>';
@@ -2084,7 +2089,7 @@
   async function detailModal(t) {
     var rows = [
       ['เลขที่รายการ', esc(t.TxnId)], ['ประเภท', esc(t.TxnType || 'ทดรองจ่าย')], ['รอบ', esc(t.RoundId)], ['สถานะ', statusBadge(t.Status)],
-      ['วันที่แจ้งขอเบิก', thDate(t.RequestDate)], ['ผู้ขอเบิก', esc(t.Requester)], ['รายละเอียด', esc(t.Description)],
+      ['วันที่แจ้งขอเบิก', thDate(t.RequestDate)], ['ผู้ขอเบิก', esc(t.Requester)], ['จ่ายให้ (ตามบิล)', esc(t.Payee || '-')], ['รายละเอียด', esc(t.Description)],
       ['หมวด', esc(t.Category)], ['จำนวนเงินที่ขอ', money(t.RequestedAmount)], ['จ่ายเงินจริง', money(t.PaidAmount)],
       ['วันที่จ่ายเงิน', thDate(t.PaidDate)], ['จ่ายเพิ่ม', money(t.ExtraPaid)], ['ยอดใช้จริงตามบิล', money(t.ActualAmount)],
       ['เงินทอนที่คืน', money(t.ChangeReturned)], ['วันที่รับบิล/เงินทอน', thDate(t.ReceivedDate)],
@@ -4270,7 +4275,8 @@ function vpSource(){ return vpLocal() ? 'local' : vpShared() ? 'shared' : vpLega
 function vpGet(){
   var c = vpLocal() || vpShared() || vpLegacy() || {};
   var mode = c.mode === 'items' ? 'full' : (c.mode || 'full');
-  return { mode: mode, x: Number(c.x) || 0, y: Number(c.y) || 0, scale: Number(c.scale) || 100, font: Number(c.font) || 100, preparer: c.preparer || '' };
+  return { mode: mode, x: Number(c.x) || 0, y: Number(c.y) || 0, scale: Number(c.scale) || 100, font: Number(c.font) || 100, preparer: c.preparer || '',
+    sx: Number(c.sx) || 100, sy: Number(c.sy) || 100, pw: Number(c.pw) || 210, ph: Number(c.ph) || 148 };
 }
 function getCal(){ return vpGet(); }
 // ---------- วาดใบสำคัญจ่าย A5 แนวนอน ตามฟอร์ม Excel (พิกัดวัดจากหน้าฟอร์ม กว้าง 928 × สูง 600 หน่วย) ----------
@@ -4278,7 +4284,7 @@ const FW = 928, FH = 600;
 const BOX_W = 192, BOX_H = 124, LEFT = 9, TOP = 10;   // มม. — ขยับ/ย่อขยายได้ที่ "ตั้งตำแหน่งพิมพ์"
 const rowTop = r => 168 + 29 * (r - 9);              // แถว 9–17 ของตารางรายการ
 function voucherPage(v, mode){
-  const cal = getCal(), k = cal.scale / 100, sx = BOX_W / FW * k, sy = BOX_H / FH * k;
+  const cal = getCal(), k = cal.scale / 100, sx = BOX_W / FW * k * cal.sx / 100, sy = BOX_H / FH * k * cal.sy / 100;
   const R = (x1, y1, x2, y2) => `left:${(LEFT + cal.x + x1 * sx).toFixed(2)}mm;top:${(TOP + cal.y + y1 * sy).toFixed(2)}mm;width:${((x2 - x1) * sx).toFixed(2)}mm;height:${((y2 - y1) * sy).toFixed(2)}mm;`;
   const out = [];
   const side = {t:'top', b:'bottom', l:'left', r:'right'};
@@ -4354,13 +4360,13 @@ function voucherPage(v, mode){
 }
 // ---------- ฟอร์มแบบใหม่ (A5 แนวนอน กระดาษเปล่า) หน้าตาเดียวกับใบสำคัญรับของ Autoflight ----------
 function voucherPageNew(v){
-  const cal = getCal(), k = cal.scale / 100;
-  const X = n => (LEFT + cal.x + n * k).toFixed(2), Y = n => (TOP - 3 + cal.y + n * k).toFixed(2), S = n => (n * k).toFixed(2);
+  const cal = getCal(), k = cal.scale / 100, kx = k * cal.sx / 100, ky = k * cal.sy / 100;
+  const X = n => (LEFT + cal.x + n * kx).toFixed(2), Y = n => (TOP - 3 + cal.y + n * ky).toFixed(2), S = n => (n * kx).toFixed(2), SY = n => (n * ky).toFixed(2);
   const out = [];
-  const box = (x1, y1, x2, y2, css = 'border:.25mm solid #000') => out.push(`<div class="b" style="left:${X(x1)}mm;top:${Y(y1)}mm;width:${S(x2 - x1)}mm;height:${S(y2 - y1)}mm;${css}"></div>`);
+  const box = (x1, y1, x2, y2, css = 'border:.25mm solid #000') => out.push(`<div class="b" style="left:${X(x1)}mm;top:${Y(y1)}mm;width:${S(x2 - x1)}mm;height:${SY(y2 - y1)}mm;${css}"></div>`);
   const hl = (x1, y, x2, w = .25) => box(x1, y, x2, y, `border-top:${w}mm solid #000`);
   const vl = (x, y1, y2) => box(x, y1, x, y2, 'border-left:.25mm solid #000');
-  const txt = (x1, y1, x2, y2, t, cls = '', align = 'left', raw = false) => { if(t !== '' && t != null) out.push(`<div class="t ${cls}" style="left:${X(x1)}mm;top:${Y(y1)}mm;width:${S(x2 - x1)}mm;height:${S(y2 - y1)}mm;justify-content:${align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start'}">${raw ? t : esc(t)}</div>`); };
+  const txt = (x1, y1, x2, y2, t, cls = '', align = 'left', raw = false) => { if(t !== '' && t != null) out.push(`<div class="t ${cls}" style="left:${X(x1)}mm;top:${Y(y1)}mm;width:${S(x2 - x1)}mm;height:${SY(y2 - y1)}mm;justify-content:${align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start'}">${raw ? t : esc(t)}</div>`); };
   const W = 192;
   // หัวกระดาษ
   txt(0, 0, 130, 6, 'บริษัท วี แพค การพิมพ์และบรรจุภัณฑ์ จำกัด สาขาที่ 00001', 'h');
@@ -4429,7 +4435,7 @@ function printVouchers(list, mode){
   if(!f){ f = document.createElement('iframe'); f.id = 'vPrintFrame'; f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f); }
   const d = f.contentDocument;
   d.open();
-  d.write(`<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>ใบสำคัญจ่าย</title><style>${PRINT_CSS} :root{--f:${getCal().font / 100}}</style></head><body>${list.map(v => mode === 'new' ? voucherPageNew(v) : voucherPage(v, mode)).join('')}</body></html>`);
+  d.write(`<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>ใบสำคัญจ่าย</title><style>${PRINT_CSS} :root{--f:${getCal().font / 100}} @page{size:${getCal().pw}mm ${getCal().ph}mm} .pg{width:${getCal().pw}mm;height:${getCal().ph}mm}</style></head><body>${list.map(v => mode === 'new' ? voucherPageNew(v) : voucherPage(v, mode)).join('')}</body></html>`);
   d.close();
   setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); }, 300);
 }
@@ -4539,6 +4545,7 @@ function printVouchers(list, mode){
     var c = vpGet(), src = vpSource();
     $('#vs-mode').value = c.mode; $('#vs-x').value = c.x; $('#vs-y').value = c.y;
     $('#vs-scale').value = c.scale; $('#vs-font').value = c.font; $('#vs-prep').value = c.preparer;
+    $('#vs-sx').value = c.sx; $('#vs-sy').value = c.sy; $('#vs-pw').value = c.pw; $('#vs-ph').value = c.ph;
     $('#vs-local').checked = src === 'local';
     $('#vs-src').innerHTML = { local: '⚠️ เครื่องนี้ใช้<b>ค่าเฉพาะเครื่อง</b> (ไม่ตามค่ากลาง) — เอาติ๊กออกแล้วบันทึก เพื่อกลับไปใช้ค่ากลาง',
       shared: '✓ ใช้<b>ค่ากลาง</b>จากฐานข้อมูล (ทุกเครื่องเหมือนกัน)',
@@ -4547,7 +4554,8 @@ function printVouchers(list, mode){
   }
   function vsRead() {
     return { mode: $('#vs-mode').value, x: +$('#vs-x').value || 0, y: +$('#vs-y').value || 0, scale: +$('#vs-scale').value || 100,
-      font: +$('#vs-font').value || 100, preparer: $('#vs-prep').value.trim() };
+      font: +$('#vs-font').value || 100, preparer: $('#vs-prep').value.trim(),
+      sx: +$('#vs-sx').value || 100, sy: +$('#vs-sy').value || 100, pw: +$('#vs-pw').value || 210, ph: +$('#vs-ph').value || 148 };
   }
   /** บันทึก: ติ๊ก "เฉพาะเครื่องนี้" = เก็บในเครื่อง · ไม่ติ๊ก = บันทึกค่ากลางลงฐานข้อมูล (ทุกเครื่องใช้ตาม) */
   async function saveVoucherSettings(quiet) {
@@ -4555,7 +4563,7 @@ function printVouchers(list, mode){
     if ($('#vs-local').checked) { try { localStorage.setItem('bp_vlocal', JSON.stringify(v)); } catch (e) {} if (!quiet) toast('บันทึกค่าเฉพาะเครื่องนี้แล้ว'); fillVoucherSettings(); return true; }
     var sh = vpShared();
     try { localStorage.removeItem('bp_vlocal'); } catch (e) {}
-    if (sh && ['mode', 'x', 'y', 'scale', 'font', 'preparer'].every(function (k) { return String(sh[k] === undefined ? '' : sh[k]) === String(v[k]); })) { if (!quiet) toast('ค่ากลางเหมือนเดิม'); fillVoucherSettings(); return true; }
+    if (sh && ['mode', 'x', 'y', 'scale', 'font', 'preparer', 'sx', 'sy', 'pw', 'ph'].every(function (k) { return String(sh[k] === undefined ? '' : sh[k]) === String(v[k]); })) { if (!quiet) toast('ค่ากลางเหมือนเดิม'); fillVoucherSettings(); return true; }
     setBusy(true);
     try {
       var r = await call('saveVoucherPrint', Object.assign({ clientRequestId: rid() }, v));

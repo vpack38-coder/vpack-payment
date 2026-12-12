@@ -477,6 +477,9 @@
       <label>ขนาด (%)</label><input type="number" id="vScale" step="0.5" style="width:70px">
       <label>ตัวอักษร (%)</label><input type="number" id="vFont" step="5" style="width:65px" title="ถ้าตัวหนังสือล้นช่อง ให้ลดลง เช่น 90">
       <label>ชื่อผู้ลงบัญชี</label><input type="text" id="vPreparer" style="width:130px">
+      <label title="ยืดฟอร์มเฉพาะแนวนอน">ยืดแนวนอน (%)</label><input type="number" id="vSx" step="1" style="width:60px">
+      <label title="ยืดฟอร์มเฉพาะแนวตั้ง">ยืดแนวตั้ง (%)</label><input type="number" id="vSy" step="1" style="width:60px">
+      <label>กระดาษ กว้าง×สูง (มม.)</label><input type="number" id="vPw" step="1" style="width:60px">×<input type="number" id="vPh" step="1" style="width:60px">
       <label style="font-weight:normal" title="ติ๊กเมื่อเครื่องนี้พิมพ์เพี้ยนจากเครื่องอื่น"><input type="checkbox" id="vLocal"> เฉพาะเครื่องนี้</label>
       <span id="vSrc" style="font-size:12.5px"></span>
       <button class="btn-primary btn-small" id="vCalibSave">บันทึก</button>
@@ -2244,22 +2247,25 @@ function vpLegacy(){ try{ const c = localStorage.getItem('bp_vcal'), m = localSt
 function vpSource(){ return vpLocal() ? 'local' : VP_SHARED ? 'shared' : vpLegacy() ? 'legacy' : 'default'; }
 function vpGet(){
   const c = vpLocal() || VP_SHARED || vpLegacy() || {};
-  return { mode: c.mode || 'full', x: Number(c.x) || 0, y: Number(c.y) || 0, scale: Number(c.scale) || 100, font: Number(c.font) || 100, preparer: c.preparer || '' };
+  return { mode: c.mode || 'full', x: Number(c.x) || 0, y: Number(c.y) || 0, scale: Number(c.scale) || 100, font: Number(c.font) || 100, preparer: c.preparer || '',
+    sx: Number(c.sx) || 100, sy: Number(c.sy) || 100, pw: Number(c.pw) || 210, ph: Number(c.ph) || 148 };
 }
 function getCal(){ return vpGet(); }
 function vpFill(){
   const c = vpGet(), src = vpSource();
   $('#vMode').value = c.mode;
   $('#vOffX').value = c.x; $('#vOffY').value = c.y; $('#vScale').value = c.scale; $('#vFont').value = c.font; $('#vPreparer').value = c.preparer;
+  $('#vSx').value = c.sx; $('#vSy').value = c.sy; $('#vPw').value = c.pw; $('#vPh').value = c.ph;
   $('#vLocal').checked = src === 'local';
   $('#vSrc').innerHTML = { local: '⚠️ เครื่องนี้ใช้<b>ค่าเฉพาะเครื่อง</b>', shared: '✓ ใช้<b>ค่ากลาง</b> (ทุกเครื่องเหมือนกัน)',
     legacy: '⚠️ ยังใช้ค่าเดิมในเครื่องนี้ — กดบันทึก 1 ครั้งเพื่อตั้งเป็น<b>ค่ากลาง</b>', 'default': 'ยังไม่เคยตั้ง — กดบันทึกเพื่อตั้งเป็นค่ากลาง' }[src];
 }
 async function saveCal(quiet){
-  const v = { mode: $('#vMode').value, x: +$('#vOffX').value || 0, y: +$('#vOffY').value || 0, scale: +$('#vScale').value || 100, font: +$('#vFont').value || 100, preparer: $('#vPreparer').value.trim() };
+  const v = { mode: $('#vMode').value, x: +$('#vOffX').value || 0, y: +$('#vOffY').value || 0, scale: +$('#vScale').value || 100, font: +$('#vFont').value || 100, preparer: $('#vPreparer').value.trim(),
+    sx: +$('#vSx').value || 100, sy: +$('#vSy').value || 100, pw: +$('#vPw').value || 210, ph: +$('#vPh').value || 148 };
   if($('#vLocal').checked){ try{ localStorage.setItem('bp_vlocal', JSON.stringify(v)); }catch(e){} if(!quiet) toast('บันทึกค่าเฉพาะเครื่องนี้แล้ว'); vpFill(); return true; }
   try{ localStorage.removeItem('bp_vlocal'); }catch(e){}
-  if(VP_SHARED && ['mode', 'x', 'y', 'scale', 'font', 'preparer'].every(k => String(VP_SHARED[k] ?? '') === String(v[k]))){ if(!quiet) toast('ค่ากลางเหมือนเดิม'); vpFill(); return true; }
+  if(VP_SHARED && ['mode', 'x', 'y', 'scale', 'font', 'preparer', 'sx', 'sy', 'pw', 'ph'].every(k => String(VP_SHARED[k] ?? '') === String(v[k]))){ if(!quiet) toast('ค่ากลางเหมือนเดิม'); vpFill(); return true; }
   try{
     const res = await sb().rpc('pc_api', { action: 'saveVoucherPrint', payload: v });
     if(res.error) throw res.error;
@@ -2292,7 +2298,7 @@ const FW = 928, FH = 600;
 const BOX_W = 192, BOX_H = 124, LEFT = 9, TOP = 10;   // มม. — ขยับ/ย่อขยายได้ที่ "ตั้งตำแหน่งพิมพ์"
 const rowTop = r => 168 + 29 * (r - 9);              // แถว 9–17 ของตารางรายการ
 function voucherPage(v, mode){
-  const cal = getCal(), k = cal.scale / 100, sx = BOX_W / FW * k, sy = BOX_H / FH * k;
+  const cal = getCal(), k = cal.scale / 100, sx = BOX_W / FW * k * cal.sx / 100, sy = BOX_H / FH * k * cal.sy / 100;
   const R = (x1, y1, x2, y2) => `left:${(LEFT + cal.x + x1 * sx).toFixed(2)}mm;top:${(TOP + cal.y + y1 * sy).toFixed(2)}mm;width:${((x2 - x1) * sx).toFixed(2)}mm;height:${((y2 - y1) * sy).toFixed(2)}mm;`;
   const out = [];
   const side = {t:'top', b:'bottom', l:'left', r:'right'};
@@ -2395,13 +2401,13 @@ async function assignNumbers(list){
 
 // ---------- ฟอร์มแบบใหม่ (A5 แนวนอน กระดาษเปล่า) หน้าตาเดียวกับใบสำคัญรับของ Autoflight ----------
 function voucherPageNew(v){
-  const cal = getCal(), k = cal.scale / 100;
-  const X = n => (LEFT + cal.x + n * k).toFixed(2), Y = n => (TOP - 3 + cal.y + n * k).toFixed(2), S = n => (n * k).toFixed(2);
+  const cal = getCal(), k = cal.scale / 100, kx = k * cal.sx / 100, ky = k * cal.sy / 100;
+  const X = n => (LEFT + cal.x + n * kx).toFixed(2), Y = n => (TOP - 3 + cal.y + n * ky).toFixed(2), S = n => (n * kx).toFixed(2), SY = n => (n * ky).toFixed(2);
   const out = [];
-  const box = (x1, y1, x2, y2, css = 'border:.25mm solid #000') => out.push(`<div class="b" style="left:${X(x1)}mm;top:${Y(y1)}mm;width:${S(x2 - x1)}mm;height:${S(y2 - y1)}mm;${css}"></div>`);
+  const box = (x1, y1, x2, y2, css = 'border:.25mm solid #000') => out.push(`<div class="b" style="left:${X(x1)}mm;top:${Y(y1)}mm;width:${S(x2 - x1)}mm;height:${SY(y2 - y1)}mm;${css}"></div>`);
   const hl = (x1, y, x2, w = .25) => box(x1, y, x2, y, `border-top:${w}mm solid #000`);
   const vl = (x, y1, y2) => box(x, y1, x, y2, 'border-left:.25mm solid #000');
-  const txt = (x1, y1, x2, y2, t, cls = '', align = 'left', raw = false) => { if(t !== '' && t != null) out.push(`<div class="t ${cls}" style="left:${X(x1)}mm;top:${Y(y1)}mm;width:${S(x2 - x1)}mm;height:${S(y2 - y1)}mm;justify-content:${align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start'}">${raw ? t : esc(t)}</div>`); };
+  const txt = (x1, y1, x2, y2, t, cls = '', align = 'left', raw = false) => { if(t !== '' && t != null) out.push(`<div class="t ${cls}" style="left:${X(x1)}mm;top:${Y(y1)}mm;width:${S(x2 - x1)}mm;height:${SY(y2 - y1)}mm;justify-content:${align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start'}">${raw ? t : esc(t)}</div>`); };
   const W = 192;
   // หัวกระดาษ
   txt(0, 0, 130, 6, 'บริษัท วี แพค การพิมพ์และบรรจุภัณฑ์ จำกัด สาขาที่ 00001', 'h');
@@ -2472,7 +2478,7 @@ function printVouchers(list, mode){
   if(!f){ f = document.createElement('iframe'); f.id = 'vPrintFrame'; f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f); }
   const d = f.contentDocument;
   d.open();
-  d.write(`<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>ใบสำคัญจ่าย</title><style>${PRINT_CSS} :root{--f:${getCal().font / 100}}</style></head><body>${list.map(v => mode === 'new' ? voucherPageNew(v) : voucherPage(v, mode)).join('')}</body></html>`);
+  d.write(`<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>ใบสำคัญจ่าย</title><style>${PRINT_CSS} :root{--f:${getCal().font / 100}} @page{size:${getCal().pw}mm ${getCal().ph}mm} .pg{width:${getCal().pw}mm;height:${getCal().ph}mm}</style></head><body>${list.map(v => mode === 'new' ? voucherPageNew(v) : voucherPage(v, mode)).join('')}</body></html>`);
   d.close();
   setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); }, 300);
 }

@@ -648,7 +648,11 @@
       <div class="field" style="flex:.7"><label>รหัส (ใน Autoflight)</label><input type="text" id="vnCode"></div>
       <div class="field" style="flex:2"><label>ชื่อเจ้าหนี้ / ผู้รับเงิน *</label><input type="text" id="vnName"></div>
     </div>
-    <div class="field"><label>ชื่อที่พิมพ์ในใบสำคัญจ่าย (เว้นว่าง = ใช้ชื่อข้างบน)</label><input type="text" id="vnPayee"></div>
+    <div class="field-row">
+      <div class="field" style="flex:2"><label>ชื่อที่พิมพ์ในใบสำคัญจ่าย (เว้นว่าง = ใช้ชื่อข้างบน)</label><input type="text" id="vnPayee"></div>
+      <div class="field" style="flex:1"><label>กลุ่ม</label><input type="text" id="vnGrp" list="venGrpList" placeholder="เลือกหรือพิมพ์ใหม่" autocomplete="off"></div>
+    </div>
+    <datalist id="venGrpList"></datalist>
     <div class="field-row">
       <div class="field" style="flex:2"><label>รายการจ่ายประจำ (ใส่ในใบสำคัญจ่ายให้อัตโนมัติ)</label><input type="text" id="vnDesc" placeholder="เช่น ชำระค่าวัตถุดิบ กระดาษสติกเกอร์ / ค่าไฟฟ้า"></div>
       <div class="field" style="flex:.7"><label>รหัสบัญชี</label><input type="text" id="vnAcct"></div>
@@ -2144,11 +2148,13 @@ $('#venImpFile').onchange = async e => {
   }catch(err){ toast(err.message, true); }
   finally{ e.target.value = ''; }
 };
-const VEN_F = { vnCode: 'code', vnName: 'name', vnPayee: 'payee', vnDesc: 'desc', vnAcct: 'acct', vnWht: 'whtLabel', vnTax: 'taxId', vnPhone: 'phone', vnAddr: 'address', vnNote: 'note' };
+const VEN_F = { vnCode: 'code', vnName: 'name', vnPayee: 'payee', vnDesc: 'desc', vnAcct: 'acct', vnWht: 'whtLabel', vnTax: 'taxId', vnPhone: 'phone', vnAddr: 'address', vnNote: 'note', vnGrp: 'grp' };
 function venOpen(v){
   curVen = v || null;
   $('#venTitle').textContent = v ? 'แก้ไขเจ้าหนี้ / ผู้รับเงิน' : 'เพิ่มเจ้าหนี้ / ผู้รับเงิน';
   Object.entries(VEN_F).forEach(([id, k]) => $('#' + id).value = v ? (v[k] || '') : '');
+  // กลุ่มที่มีอยู่แล้ว (จาก Autoflight SUPPGRP หรือที่ตั้งเอง) ให้เลือก — พิมพ์กลุ่มใหม่ได้
+  $('#venGrpList').innerHTML = [...new Set(vendorList.map(x => x.grp).filter(Boolean))].sort().map(g => `<option value="${esc(g)}">`).join('');
   $('#vnDel').style.display = v && IS_ADMIN ? '' : 'none';
   $('#venOverlay').classList.add('open');
   setTimeout(() => $(v ? '#vnDesc' : '#vnName').focus(), 50);

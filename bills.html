@@ -1563,6 +1563,14 @@ const vSelected = new Set();
 let curV = null;
 const venKey = (code, name) => String(code || '').trim() || ('N|' + String(name || '').trim());
 const vendorKeyOf = r => venKey(r['รหัสผู้จำหน่าย'], r['ชื่อผู้จำหน่าย']);
+// หาเจ้าหนี้ของใบวางบิล: ตามรหัสก่อน → ไม่เจอ ค่อยหาตามชื่อ (รายที่เพิ่มเองไม่มีรหัส / รหัสไม่ตรง)
+const venNorm = n => String(n || '').replace(/^บริษัท\s*/, '').replace(/\s+/g, '').toLowerCase();
+function vendorOfRow(r){
+  const k = vendorKeyOf(r); if(vendorMap.has(k)) return vendorMap.get(k);
+  const n = String(r['ชื่อผู้จำหน่าย'] || '').trim(), nn = venNorm(n);
+  return vendorList.find(v => v.name === n) || vendorList.find(v => v.payee === n)
+      || (nn ? vendorList.find(v => venNorm(v.name) === nn || (v.payee && venNorm(v.payee) === nn)) : null) || null;
+}
 
 async function loadVendors(){
   vendorList = await fetchAll('bp_vendors');
@@ -1626,10 +1634,11 @@ function makeVoucher(key, list){
   const isCash = method === 'เงินสด';
   const byV = new Map();
   list.forEach(r => { const k = vendorKeyOf(r); if(!byV.has(k)) byV.set(k, []); byV.get(k).push(r); });
+  const vdOf = new Map([...byV].map(([k, rs]) => [k, vendorOfRow(rs[0]) || {}]));
   const L = blankLines(), labels = new Set(), payees = [];
   let amt = 0, wht = 0, hasDesc = true, i = 0;
   byV.forEach((rs, k) => {
-    const vd = vendorMap.get(k) || {};
+    const vd = vdOf.get(k) || {};
     const a = round2(rs.reduce((s, r) => s + (Number(r['ยอดเงิน']) || 0), 0));
     const w = round2(rs.reduce((s, r) => s + whtOf(r), 0));
     amt += a; wht += w;
@@ -1863,10 +1872,11 @@ async function rememberVendor(v){
   const descLine = v.lines.find(l => l.dr !== '' && l.t) || v.lines[0];
   const whtLine = v.lines.find(l => /หัก ณ ที่จ่าย/.test(l.t));
   const m = whtLine && whtLine.t.match(/\(([^)]*)\)\s*$/);
-  const old = vendorMap.get(v.vkeys[0]) || {};
+  const old = vendorOfRow(r0) || {};
   const item = { code: String(r0['รหัสผู้จำหน่าย'] || ''), name: String(r0['ชื่อผู้จำหน่าย'] || ''), payee: v.payee,
                  desc: descLine.t, acct: descLine.a, whtLabel: m ? m[1] : (old.whtLabel || '') };
-  if(!item.desc){ toast('ยังไม่ได้พิมพ์รายการจ่าย', true); return false; }
+  if(old.Id){ item.Id = old.Id; item.code = old.code || item.code; item.name = old.name || item.name; }   // แก้รายเดิมที่เจอ (ตามรหัสหรือชื่อ) ไม่สร้างซ้ำ
+  if(!item.desc){ delete item.desc; delete item.acct; }   // ยังไม่พิมพ์รายการ → จำแค่ชื่อจ่ายให้ / หัก ณ ที่จ่าย
   const res = await postApi({ action: 'vendor', item });
   try{ await loadVendors(); renderVendors(); }catch(e){}
   const ok = !!(res && res.success);

@@ -145,19 +145,26 @@ begin
   return out;
 end $$;
 
--- เพิ่มเจ้าหนี้จากใบวางบิลให้อัตโนมัติ (ถ้ายังไม่มี)
+-- เพิ่มเจ้าหนี้จากใบวางบิลให้อัตโนมัติ (ถ้ายังไม่มี) · ชื่อตรงกับรายที่ตั้งเอง (ต่างแค่ "บริษัท"/ช่องว่าง) → ใส่รหัสให้รายนั้น ไม่เพิ่มซ้ำ
+create or replace function bp_name_norm(n text) returns text language sql immutable as $$
+  select lower(regexp_replace(regexp_replace(btrim(coalesce(n, '')), '^บริษัท\s*', ''), '\s+', '', 'g'))
+$$;
+
 create or replace function bp_auto_vendor(c text, n text, src text) returns void language plpgsql as $$
+declare vid bigint;
 begin
   c := btrim(coalesce(c, '')); n := btrim(coalesce(n, ''));
   if n = '' then return; end if;
   if c <> '' then
     if exists (select 1 from bp_vendors where code = c) then return; end if;
-    update bp_vendors set code = c where "Id" = (select "Id" from bp_vendors where code = '' and name = n limit 1);
-    if found then return; end if;
-  elsif exists (select 1 from bp_vendors where name = n) then return;
+    select "Id" into vid from bp_vendors where code = '' and (name = n or bp_name_norm(name) = bp_name_norm(n) or (payee <> '' and bp_name_norm(payee) = bp_name_norm(n)))
+      order by (name = n) desc, "Id" limit 1;
+    if vid is not null then update bp_vendors set code = c where "Id" = vid; return; end if;
+  elsif exists (select 1 from bp_vendors where name = n or bp_name_norm(name) = bp_name_norm(n)) then return;
   end if;
   insert into bp_vendors(code, name, source, "updatedAt") values (c, n, src, pc_now());
 end $$;
+
 
 -- เพิ่มใบวางบิล 1 รายการ (ข้ามถ้าซ้ำ: เลขที่อ้างอิง + ยอดเงินเดียวกัน) — full = ย้ายข้อมูลจากระบบเดิม (รับข้อมูลการจ่ายด้วย)
 create or replace function bp_insert_bill(o jsonb, usr text, is_full boolean) returns boolean language plpgsql as $$

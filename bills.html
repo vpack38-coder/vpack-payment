@@ -1565,11 +1565,20 @@ const venKey = (code, name) => String(code || '').trim() || ('N|' + String(name 
 const vendorKeyOf = r => venKey(r['รหัสผู้จำหน่าย'], r['ชื่อผู้จำหน่าย']);
 // หาเจ้าหนี้ของใบวางบิล: ตามรหัสก่อน → ไม่เจอ ค่อยหาตามชื่อ (รายที่เพิ่มเองไม่มีรหัส / รหัสไม่ตรง)
 const venNorm = n => String(n || '').replace(/^บริษัท\s*/, '').replace(/\s+/g, '').toLowerCase();
-function vendorOfRow(r){
-  const k = vendorKeyOf(r); if(vendorMap.has(k)) return vendorMap.get(k);
-  const n = String(r['ชื่อผู้จำหน่าย'] || '').trim(), nn = venNorm(n);
+function vendorByName(n){
+  n = String(n || '').trim(); const nn = venNorm(n);
   return vendorList.find(v => v.name === n) || vendorList.find(v => v.payee === n)
       || (nn ? vendorList.find(v => venNorm(v.name) === nn || (v.payee && venNorm(v.payee) === nn)) : null) || null;
+}
+function vendorOfRow(r){
+  const k = vendorKeyOf(r), byCode = vendorMap.get(k);
+  if(!byCode) return vendorByName(r['ชื่อผู้จำหน่าย']);
+  // มีรายชื่อซ้ำ (รายมีรหัสจาก Autoflight + รายที่ตั้งเองไม่มีรหัส) → ช่องที่รายมีรหัสยังว่าง ใช้ค่าจากรายที่ตั้งเอง
+  const twin = vendorList.find(v => v !== byCode && !String(v.code || '').trim() && (venNorm(v.name) === venNorm(byCode.name) || venNorm(v.name) === venNorm(r['ชื่อผู้จำหน่าย'])));
+  if(!twin) return byCode;
+  const out = { ...byCode };
+  ['payee', 'desc', 'acct', 'whtLabel'].forEach(f => { if(!String(out[f] || '').trim() && String(twin[f] || '').trim()) out[f] = twin[f]; });
+  return out;
 }
 
 async function loadVendors(){

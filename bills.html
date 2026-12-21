@@ -2498,7 +2498,18 @@ html,body{margin:0;padding:0;background:#fff}
 .t.wrap{white-space:normal;text-align:center;line-height:1.2}
 .t.co{font-size:calc(12pt * var(--f))}
 .t.baht{font-family:'JS Wansika','Browallia New',Tahoma,sans-serif;font-size:calc(16pt * var(--f))}`;
+// ใบสำคัญจ่ายทั่วไป: มีเลขที่ใบเสร็จแต่ยังไม่ได้พิมพ์ในช่องรายการ → ใส่ "ใบเสร็จเลขที่ ..." ให้ตอนพิมพ์ (ช่องว่างถัดจากรายการ · เต็มแล้วต่อท้ายบรรทัดแรก)
+function withReceipt(v){
+  const rc = String(v.receipt || '').trim();
+  if(v.kind !== 'gv' || !rc || v.lines.some(l => String(l.t || '').includes(rc))) return v;
+  const L = v.lines.map(l => ({ ...l }));
+  const free = [1, 3, 2].find(j => L[j] && !String(L[j].t || '').trim() && L[j].dr === '' && L[j].cr === '');
+  if(free !== undefined) L[free] = { t: 'ใบเสร็จเลขที่ ' + rc, a: '', dr: '', cr: '' };
+  else L[0] = { ...L[0], t: (L[0].t ? L[0].t + ' ' : '') + '(ใบเสร็จเลขที่ ' + rc + ')' };
+  return { ...v, lines: L };
+}
 function printVouchers(list, mode){
+  if(mode !== 'new') list = list.map(withReceipt);   // แบบใหม่มีช่อง "ใบเสร็จเลขที่" แยกอยู่แล้ว
   let f = document.getElementById('vPrintFrame');
   if(!f){ f = document.createElement('iframe'); f.id = 'vPrintFrame'; f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f); }
   const d = f.contentDocument;
